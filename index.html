@@ -1,0 +1,2330 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stok Kitchen — Scooter Coffee</title>
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    body {
+      background-color: #f8fafc;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+    }
+    button {
+      touch-action: manipulation;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    input[type=number]::-webkit-inner-spin-button,
+    input[type=number]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type=number] {
+      -moz-appearance: textfield;
+    }
+    @keyframes pulseSoft {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.78; }
+    }
+    .low-stock-pulse {
+      animation: pulseSoft 2s infinite ease-in-out;
+    }
+    #export-render-area {
+      position: fixed;
+      left: -9999px;
+      top: 0;
+      width: 820px;
+      background-color: #ffffff;
+      padding: 24px;
+      border-radius: 16px;
+      font-family: 'Inter', sans-serif;
+      box-sizing: border-box;
+    }
+    @media print {
+      body { background-color: #ffffff !important; color: #000000 !important; padding: 0 !important; margin: 0 !important; }
+      .no-print { display: none !important; }
+      .print-container { max-width: 100% !important; padding: 0 !important; margin: 0 !important; }
+      table { width: 100% !important; border-collapse: collapse !important; font-size: 11px !important; }
+      th, td { border: 1px solid #000000 !important; padding: 4px 6px !important; color: #000000 !important; }
+      thead { background-color: #e2e8f0 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .sticky-footer-bar { position: static !important; background: #f8fafc !important; color: #000000 !important; border-top: 2px solid #000000 !important; }
+      input, select { border: none !important; background: transparent !important; padding: 0 !important; color: #000000 !important; }
+    }
+  </style>
+</head>
+<body class="pb-28 md:pb-24">
+
+  <!-- Toast Notification -->
+  <div id="toast" class="no-print fixed top-4 right-4 z-50 hidden transition-all duration-300">
+    <div class="bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-2xl flex items-start gap-3 border border-slate-700 max-w-sm">
+      <span id="toast-icon" class="text-emerald-400 text-lg font-extrabold leading-none mt-0.5">✓</span>
+      <div id="toast-message" class="text-sm font-medium leading-snug"></div>
+    </div>
+  </div>
+
+  <!-- Admin Login & Menu -->
+  <div id="kitchen-admin-modal" class="no-print fixed inset-0 z-[60] hidden bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border border-slate-200 my-4">
+      <div class="flex items-center justify-between mb-2">
+        <h3 class="text-lg font-extrabold text-slate-900">🔐 Admin Stok Kitchen</h3>
+        <button id="admin-close" type="button" class="text-slate-500 text-xl px-2">✕</button>
+      </div>
+      <p id="admin-login-desc" class="text-sm text-slate-600 mb-4">Masukkan password admin untuk membuka pengaturan server.</p>
+
+      <div id="admin-login-panel" class="space-y-3">
+        <input id="admin-password-input" type="password" autocomplete="current-password" placeholder="Password admin"
+          class="w-full px-3.5 py-3 rounded-xl border border-slate-300 text-base" />
+        <p id="admin-password-error" class="hidden text-xs font-semibold text-rose-600">Password salah atau gagal verifikasi server.</p>
+        <button id="admin-login-submit" type="button" class="w-full px-4 py-3 rounded-xl bg-slate-900 text-white font-bold">Masuk Menu Admin</button>
+      </div>
+
+      <div id="admin-actions-panel" class="hidden space-y-3">
+        <!-- Server-Side Date Lock / Unlock Control -->
+        <div class="rounded-xl border-2 border-emerald-300 bg-emerald-50/70 p-3.5 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <div class="font-extrabold text-sm text-emerald-950">🔓 Kontrol Kunci Tanggal (Semua User)</div>
+          </div>
+          <p class="text-xs text-emerald-900 leading-relaxed">
+            Pilih tanggal mana pun (hari ini, kemarin, atau tanggal lampau) untuk membuka atau mengunci akses input staf di server secara real-time.
+          </p>
+          <label class="block text-xs font-bold text-emerald-950">Pilih Tanggal Target
+            <input id="admin-target-date" type="date" class="mt-1 w-full rounded-lg border border-emerald-300 bg-white px-3 py-2 text-sm font-bold text-slate-900" />
+          </label>
+          <div id="admin-target-date-status" class="text-xs font-bold px-2.5 py-1.5 rounded-lg bg-white border border-emerald-200 text-slate-700">
+            Status server: memuat...
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="admin-unlock-date-btn" type="button" class="rounded-lg bg-emerald-700 hover:bg-emerald-800 px-3 py-2.5 text-xs font-extrabold text-white transition">
+              🔓 Buka Kunci User
+            </button>
+            <button id="admin-lock-date-btn" type="button" class="rounded-lg bg-amber-600 hover:bg-amber-700 px-3 py-2.5 text-xs font-extrabold text-white transition">
+              🔒 Kunci Tanggal
+            </button>
+          </div>
+        </div>
+
+        <!-- Edit Stock Awal -->
+        <div class="rounded-xl border border-violet-200 bg-violet-50 p-3 space-y-2">
+          <div class="font-extrabold text-sm text-violet-950">✏️ Koreksi Stock Awal (Khusus Admin)</div>
+          <p class="text-xs text-violet-800">Buka tanggal tertentu untuk mengedit kolom <strong>Stock Awal</strong> secara manual.</p>
+          <div class="flex gap-2">
+            <input id="admin-stock-date" type="date" class="flex-1 rounded-lg border border-violet-300 bg-white px-3 py-2 text-xs font-bold" />
+            <button id="admin-stock-date-open" type="button" class="rounded-lg bg-violet-700 hover:bg-violet-800 px-3 py-2 text-xs font-bold text-white">Buka</button>
+          </div>
+        </div>
+
+        <button id="admin-reset-shift" type="button" class="w-full text-left px-4 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs sm:text-sm font-bold text-amber-900">↺ Reset Tab Aktif (Tanggal Terpilih)</button>
+        <button id="admin-reset-all" type="button" class="w-full text-left px-4 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs sm:text-sm font-bold text-rose-800">Reset Semua Data Stok & Order (Tanggal Terpilih)</button>
+        <button id="admin-month-report" type="button" class="w-full text-left px-4 py-2.5 rounded-xl bg-indigo-50 border border-indigo-200 text-xs sm:text-sm font-bold text-indigo-900">📊 Rekapitulasi Stok Bulanan</button>
+        <button id="admin-logout" type="button" class="w-full text-left px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-300 text-xs sm:text-sm font-bold text-slate-800">Keluar dari Mode Admin</button>
+        <button id="admin-delete-month" type="button" class="w-full text-left px-4 py-2.5 rounded-xl bg-red-900 text-white text-xs sm:text-sm font-bold">🗑 Hapus Data Bulanan dari Server</button>
+        <p class="text-[11px] text-slate-500">Data master bahan dan supplier tidak ikut dihapus.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Monthly Report Modal -->
+  <div id="monthly-report-modal" class="no-print fixed inset-0 z-[70] hidden bg-slate-950/70 backdrop-blur-sm overflow-y-auto p-3 sm:p-6">
+    <div class="bg-white rounded-2xl max-w-6xl w-full mx-auto p-4 sm:p-6 shadow-2xl my-3">
+      <div class="flex items-center justify-between gap-3 mb-3">
+        <h3 class="text-xl font-black">📊 Rekapitulasi Stok Kitchen Bulanan</h3>
+        <button id="monthly-report-close" class="text-2xl px-2">✕</button>
+      </div>
+      <div class="flex flex-wrap items-end gap-2 mb-4">
+        <label class="text-sm font-bold">Pilih Bulan
+          <input id="monthly-report-month" type="month" class="block mt-1 border rounded-xl p-2" />
+        </label>
+        <button id="monthly-report-load" class="bg-slate-900 text-white font-bold rounded-xl px-4 py-3">Tampilkan Rekap</button>
+        <button id="monthly-report-excel" class="bg-emerald-700 text-white font-bold rounded-xl px-4 py-3">Export Excel</button>
+        <button id="monthly-report-image" class="bg-purple-700 text-white font-bold rounded-xl px-4 py-3">Export Gambar Utuh</button>
+      </div>
+      <p id="monthly-report-status" class="text-sm text-slate-500 mb-3">Pilih bulan lalu tekan Tampilkan Rekap.</p>
+      <div id="monthly-report-content" class="overflow-x-auto"></div>
+    </div>
+  </div>
+
+  <!-- Confirmation Modal -->
+  <div id="confirm-modal" class="no-print fixed inset-0 z-50 hidden bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
+      <h3 id="modal-title" class="text-lg font-extrabold text-slate-900 mb-2">Konfirmasi</h3>
+      <p id="modal-desc" class="text-sm text-slate-600 mb-6 leading-relaxed">Apakah Anda yakin ingin melanjutkan?</p>
+      <div class="flex justify-end gap-3">
+        <button id="modal-cancel" type="button" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm transition">Batal</button>
+        <button id="modal-confirm" type="button" class="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold text-sm transition">Ya, Lanjutkan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add / Edit Item Modal -->
+  <div id="add-modal" class="no-print fixed inset-0 z-50 hidden bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
+      <h3 id="add-modal-title" class="text-lg font-extrabold text-slate-900 mb-1">Tambah Item Baru</h3>
+      <p id="add-modal-subtitle" class="text-xs text-slate-500 mb-4">Data tersimpan ke server Supabase.</p>
+
+      <div class="space-y-3.5 mb-6">
+        <div>
+          <label id="add-input-label" for="add-input-name" class="block text-xs font-bold text-slate-700 uppercase mb-1">Nama Item</label>
+          <input type="text" id="add-input-name" placeholder="Nama item..."
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-amber-600 text-sm font-medium" />
+        </div>
+
+        <div id="add-stock-fields" class="hidden grid grid-cols-2 gap-3">
+          <div>
+            <label for="add-input-unit" class="block text-xs font-bold text-slate-700 uppercase mb-1">Satuan</label>
+            <select id="add-input-unit" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold bg-white">
+              <option value="porsi">porsi</option>
+              <option value="pcs">pcs</option>
+              <option value="pack">pack</option>
+              <option value="butir">butir</option>
+              <option value="kg">kg</option>
+              <option value="gram">gram</option>
+              <option value="liter">liter</option>
+              <option value="botol">botol</option>
+            </select>
+          </div>
+          <div>
+            <label for="add-input-limit" class="block text-xs font-bold text-slate-700 uppercase mb-1">Batas Stok Terendah</label>
+            <input type="number" id="add-input-limit" value="6" min="0"
+              class="w-full px-3 py-2.5 rounded-xl border border-rose-300 text-sm font-extrabold text-rose-800" />
+          </div>
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-3">
+        <button id="add-modal-cancel" type="button" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm transition">Batal</button>
+        <button id="add-modal-save" type="button" class="px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-semibold text-sm transition">+ Simpan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Container -->
+  <div class="print-container max-w-6xl mx-auto px-2.5 sm:px-6 pt-3 sm:pt-6">
+
+    <!-- Top Header -->
+    <header class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-6 mb-4">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-slate-200 pb-4">
+        <div>
+          <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 text-xs font-extrabold tracking-wide uppercase mb-1.5 no-print">
+            <span>📦</span> <span>SCOOTER COFFEE &bull; INVENTORY KITCHEN</span>
+          </div>
+          <h1 id="main-page-title" class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+            STOCK OPNAME KITCHEN
+          </h1>
+          <p class="text-xs sm:text-sm font-medium text-slate-500">
+            Jl. H. Hoesin Saad, Bungo Barat, Kec. Ps. Muara Bungo, Kabupaten Bungo
+          </p>
+        </div>
+
+        <!-- Date Picker & Cloud Status -->
+        <div class="flex flex-wrap items-center gap-2.5">
+          <div class="flex items-center gap-2 bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2">
+            <label for="shared-date" class="text-xs font-bold text-slate-600 uppercase">Tanggal:</label>
+            <input type="date" id="shared-date"
+              class="bg-transparent text-sm font-extrabold text-slate-900 focus:outline-none cursor-pointer" />
+          </div>
+          <div id="btn-cloud-status" role="status" aria-live="polite"
+            class="no-print inline-flex items-center text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-2 rounded-xl select-none">
+            ● Menghubungkan Supabase...
+          </div>
+        </div>
+      </div>
+
+      <!-- Date Lock Status Banner & Admin Button -->
+      <div class="no-print pt-3 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+        <div id="date-lock-banner" class="flex-1 px-3.5 py-2.5 rounded-xl border text-xs font-bold flex items-center justify-between gap-2 bg-emerald-50 border-emerald-200 text-emerald-900">
+          <span id="date-lock-banner-text">🔓 Tanggal ini terbuka untuk pengisian stok.</span>
+          <button id="btn-user-lock-today" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-extrabold shrink-0">
+            🔒 Kunci Selesai Input
+          </button>
+        </div>
+        <button type="button" id="btn-open-admin" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs sm:text-sm shadow-sm transition shrink-0">
+          🔐 Menu Admin
+        </button>
+      </div>
+
+      <!-- 2 Primary Mode Tabs -->
+      <nav class="no-print pt-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <button type="button" id="tab-stock"
+          class="py-3 px-4 rounded-xl font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-2 bg-slate-900 text-white shadow-sm">
+          <span>📦</span>
+          <span>1. Stock Opname Kitchen</span>
+          <span id="badge-low-stock" class="px-2 py-0.5 rounded-full text-xs bg-rose-100 text-rose-700 font-black">0 Menipis</span>
+        </button>
+
+        <button type="button" id="tab-order"
+          class="py-3 px-4 rounded-xl font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100">
+          <span>🚚</span>
+          <span>2. List Order Supplier</span>
+          <span id="badge-order-count" class="px-2 py-0.5 rounded-full text-xs bg-amber-100 text-amber-900 font-black">0</span>
+        </button>
+      </nav>
+
+      <!-- Toolbar: Search, Filter & Data Actions -->
+      <div class="no-print pt-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1">
+          <div class="relative flex-1 max-w-md">
+            <input type="text" id="search-input" placeholder="Cari nama stock (misal: ayam, kwetiau, telur)..."
+              class="w-full pl-9 pr-8 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-amber-600 bg-slate-50 focus:bg-white transition" />
+            <svg class="w-4 h-4 text-slate-400 absolute left-3 top-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+            <button id="clear-search" type="button" class="hidden absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-700 text-sm font-bold px-1">✕</button>
+          </div>
+
+          <label class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 cursor-pointer select-none text-xs sm:text-sm font-semibold text-slate-700">
+            <input type="checkbox" id="filter-checkbox" class="w-4 h-4 rounded text-amber-600 focus:ring-amber-500" />
+            <span id="filter-label">Hanya STOK MENIPIS</span>
+          </label>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-add-item" type="button" class="px-3.5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs sm:text-sm shadow-2xs transition">
+            + Tambah Stock
+          </button>
+        </div>
+      </div>
+
+      <!-- Export Bar -->
+      <div class="no-print mt-3 pt-3 border-t border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+        <div class="flex flex-wrap items-center gap-3">
+          <p id="helper-tip" class="text-xs text-slate-500">
+            💡 <strong>Tips:</strong> Jika <strong>Stock Sisa &le; Limit Min</strong>, notifikasi <strong>STOK MENIPIS</strong> langsung muncul.
+          </p>
+          <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-950 cursor-pointer select-none">
+            <input type="checkbox" id="export-only-filled" checked class="w-4 h-4 rounded text-amber-600 focus:ring-amber-500" />
+            <span>Hanya Export Item Terisi</span>
+          </label>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-export-image" type="button" class="px-3.5 py-2 rounded-xl bg-purple-700 hover:bg-purple-800 text-white font-bold text-xs sm:text-sm shadow-2xs transition flex items-center gap-1.5">
+            <span>🖼️</span> <span>Download Gambar PNG</span>
+          </button>
+          <button id="btn-export-pdf" type="button" class="px-3.5 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white font-bold text-xs sm:text-sm shadow-2xs transition flex items-center gap-1.5">
+            <span>📄</span> <span>Download PDF</span>
+          </button>
+          <button id="btn-open-image" type="button" class="px-3.5 py-2 rounded-xl bg-sky-700 hover:bg-sky-800 text-white font-bold text-xs sm:text-sm shadow-2xs transition flex items-center gap-1.5">
+            <span>🔍</span> <span>Buka &amp; Salin Gambar</span>
+          </button>
+          <button id="btn-export-combined-image" type="button" class="px-3.5 py-2 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white font-bold text-xs sm:text-sm shadow-2xs transition flex items-center gap-1.5">
+            <span>📸</span> <span>Export Gabungan Stok &amp; Order</span>
+          </button>
+          <button id="btn-wa-report" type="button" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs sm:text-sm shadow-2xs transition">
+            📲 Salin Laporan WA
+          </button>
+          <button id="btn-export-csv" type="button" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs sm:text-sm shadow-2xs transition">
+            📊 Export Excel (.CSV)
+          </button>
+          <button id="btn-print" type="button" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 font-semibold text-xs sm:text-sm transition">
+            🖨️ Cetak
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- =================================================================== -->
+    <!-- VIEW 1: STOCK OPNAME KITCHEN                                        -->
+    <!-- =================================================================== -->
+    <section id="view-stock" class="space-y-3.5">
+      <div id="low-stock-banner" class="rounded-2xl border p-4 transition-all bg-emerald-50 border-emerald-200 text-emerald-950">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div class="flex items-start gap-3">
+            <span id="low-stock-banner-icon" class="text-2xl leading-none mt-0.5">✓</span>
+            <div>
+              <div id="low-stock-banner-title" class="text-sm sm:text-base font-black tracking-tight">
+                Semua Stock Opname Masih Aman di Atas Batas Terendah
+              </div>
+              <p id="low-stock-banner-desc" class="text-xs sm:text-sm text-slate-700 mt-0.5">
+                Isi <strong>Stock Sisa</strong> pada tabel di bawah. Jika <strong>Stock Sisa &le; Limit Min</strong>, notifikasi <strong>STOK MENIPIS</strong> akan langsung muncul di baris tabel.
+              </p>
+            </div>
+          </div>
+
+          <div class="no-print flex flex-wrap items-center gap-2 bg-white/90 border border-slate-200 rounded-xl px-3 py-2 shrink-0">
+            <label for="bulk-limit-input" class="text-xs font-bold text-slate-700">Set Limit Semua:</label>
+            <input type="number" id="bulk-limit-input" min="0" value="6"
+              class="w-16 px-2 py-1 rounded-lg border border-rose-300 bg-rose-50/40 text-center text-xs font-black text-rose-800 focus:outline-none focus:ring-2 focus:ring-rose-500" />
+            <button type="button" id="btn-apply-bulk-limit"
+              class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition">
+              Terapkan
+            </button>
+          </div>
+        </div>
+
+        <div id="low-stock-pills" class="hidden mt-3 pt-3 border-t border-rose-200/80 flex flex-wrap gap-1.5"></div>
+      </div>
+
+      <div class="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900">
+        <strong>Stock Awal otomatis:</strong> mengikuti Stock Sisa dari tanggal sebelumnya. Kolom Stock Awal terkunci untuk user biasa dan hanya dapat dikoreksi oleh Admin melalui Menu Admin.
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-300 overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-800 text-white text-[11px] sm:text-xs uppercase tracking-wider">
+                <th class="py-3 px-2 border-r border-slate-700 text-center w-10">No</th>
+                <th class="py-3 px-3 border-r border-slate-700 min-w-[180px] sm:min-w-[220px]">Nama Stock</th>
+                <th class="py-3 px-2 border-r border-slate-700 text-center w-24">Stock Awal</th>
+                <th class="py-3 px-2 border-r border-slate-700 text-center w-24">Tambahan</th>
+                <th class="py-3 px-2 border-r border-slate-700 text-center w-24">Stock Sisa</th>
+                <th class="py-3 px-2 border-r border-slate-700 text-center w-20 bg-rose-950/70">Limit Min</th>
+                <th class="py-3 px-2 text-center min-w-[150px] sm:min-w-[175px]">Notifikasi Stok</th>
+              </tr>
+            </thead>
+            <tbody id="stock-tbody" class="divide-y divide-slate-200 text-sm"></tbody>
+          </table>
+        </div>
+
+        <div id="stock-empty" class="hidden py-12 px-4 text-center">
+          <p class="text-slate-700 font-bold text-base mb-1">Bahan baku tidak ditemukan</p>
+          <p class="text-slate-400 text-xs">Coba kata kunci lain atau matikan filter Stok Menipis.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- VIEW 2: LIST ORDER SUPPLIER                                         -->
+    <!-- =================================================================== -->
+    <section id="view-order" class="hidden space-y-3.5">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-300 p-4 space-y-3.5">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-sm sm:text-base font-black text-slate-900 tracking-tight">DAFTAR BARANG ORDER PER SUPPLIER</h2>
+            <p class="text-xs text-slate-500">
+              Kelompokkan order berdasarkan supplier, edit nama supplier, pilih satuan, atau tarik otomatis item <strong>STOK MENIPIS</strong>.
+            </p>
+          </div>
+          <div class="no-print flex flex-wrap items-center gap-2">
+            <button type="button" id="btn-pull-low-stock"
+              class="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-2xs transition">
+              ⚠️ Tarik Stok Menipis
+            </button>
+            <button type="button" id="btn-copy-supplier-wa"
+              class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-2xs transition">
+              📲 Salin Order Supplier
+            </button>
+          </div>
+        </div>
+
+        <div id="supplier-filter-pills" class="no-print flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100"></div>
+
+        <div class="no-print grid grid-cols-1 sm:grid-cols-12 gap-2 pt-2 border-t border-slate-100">
+          <div class="sm:col-span-4">
+            <label for="order-input-supplier" class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Supplier</label>
+            <select id="order-input-supplier"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-bold text-slate-800 focus:ring-2 focus:ring-amber-500 focus:outline-none">
+            </select>
+          </div>
+          <div class="sm:col-span-4">
+            <label for="order-input-name" class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Nama Barang</label>
+            <input type="text" id="order-input-name" placeholder="Contoh: Ayam potong / Minyak goreng..."
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white text-xs sm:text-sm font-medium focus:ring-2 focus:ring-amber-500 focus:outline-none" />
+          </div>
+          <div class="sm:col-span-2">
+            <label for="order-input-qty" class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Jumlah &amp; Satuan</label>
+            <div class="flex items-center gap-1">
+              <input type="number" id="order-input-qty" min="1" value="1"
+                class="w-16 px-2 py-2 rounded-xl border border-slate-300 text-center text-xs sm:text-sm font-extrabold focus:ring-2 focus:ring-amber-500 focus:outline-none" />
+              <select id="order-input-unit" aria-label="Satuan order"
+                class="flex-1 min-w-0 px-2 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-800 focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                <option value="pcs">pcs</option>
+                <option value="kg">kg</option>
+                <option value="gram">gram</option>
+                <option value="pack">pack</option>
+                <option value="porsi">porsi</option>
+                <option value="butir">butir</option>
+                <option value="liter">liter</option>
+                <option value="ikat">ikat</option>
+                <option value="botol">botol</option>
+                <option value="box">box</option>
+                <option value="__custom__">+ Lainnya...</option>
+              </select>
+            </div>
+            <input type="text" id="order-input-custom-unit" placeholder="Satuan lain (misal: kaleng, tray)..."
+              class="hidden mt-1.5 w-full px-2.5 py-1.5 rounded-lg border border-amber-400 bg-amber-50/50 text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-amber-500 focus:outline-none" />
+          </div>
+          <div class="sm:col-span-2 flex flex-col justify-end">
+            <button type="button" id="btn-submit-order-item"
+              class="w-full py-2 px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-extrabold text-xs sm:text-sm shadow-2xs transition">
+              + Tambah Order
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div id="order-groups-container" class="space-y-4"></div>
+    </section>
+
+  </div>
+
+  <!-- Off-screen 820px Container for PNG/PDF Export -->
+  <div id="export-render-area" aria-hidden="true">
+    <div class="mb-4 pb-3 border-b-2 border-amber-500 flex justify-between items-end">
+      <div>
+        <div class="text-[10px] font-black tracking-widest text-amber-600 uppercase mb-0.5">📦 SCOOTER COFFEE &bull; STOK KITCHEN</div>
+        <h2 id="exp-title" class="text-xl font-black text-slate-900 tracking-tight">LAPORAN STOK KITCHEN</h2>
+        <p class="text-xs text-slate-500 font-medium">Jl. H. Hoesin Saad, Bungo Barat, Kec. Ps. Muara Bungo, Kabupaten Bungo</p>
+      </div>
+      <div class="text-right">
+        <div class="text-[10px] font-bold text-slate-400 uppercase">TANGGAL LAPORAN</div>
+        <div id="exp-date-label" class="text-sm font-extrabold text-slate-800"></div>
+      </div>
+    </div>
+    <div id="exp-content"></div>
+    <div id="exp-footer" class="mt-4 p-3 bg-slate-900 text-white rounded-xl flex items-center justify-between gap-3"></div>
+  </div>
+
+  <!-- Sticky Bottom Summary Bar -->
+  <div class="sticky-footer-bar fixed bottom-0 left-0 right-0 z-30 bg-slate-900 text-white border-t-2 border-amber-500 shadow-2xl">
+    <div id="footer-stock" class="max-w-6xl mx-auto px-3 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <span class="font-black text-xs sm:text-base tracking-wide uppercase text-amber-400">RINGKASAN STOCK</span>
+        <span id="footer-date-stock" class="hidden md:inline text-xs text-slate-400"></span>
+      </div>
+      <div class="flex items-center gap-3 sm:gap-7">
+        <div class="text-center">
+          <div class="text-[10px] sm:text-xs text-slate-400 uppercase font-semibold">Total Bahan</div>
+          <div id="sum-stock-total" class="text-base sm:text-xl font-black text-sky-400">0</div>
+        </div>
+        <div class="h-7 w-px bg-slate-700"></div>
+        <div class="text-center bg-rose-600/25 border border-rose-500/50 px-3 sm:px-4 py-1 rounded-xl">
+          <div class="text-[10px] sm:text-xs text-rose-200 uppercase font-bold">Stok Menipis</div>
+          <div id="sum-stock-low" class="text-base sm:text-xl font-black text-rose-400">0 Item</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="footer-order" class="hidden max-w-6xl mx-auto px-3 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <span class="font-black text-xs sm:text-base tracking-wide uppercase text-amber-400">RINGKASAN ORDER</span>
+        <span id="footer-date-order" class="hidden md:inline text-xs text-slate-400"></span>
+      </div>
+      <div class="flex items-center gap-3 sm:gap-7">
+        <div class="text-center">
+          <div class="text-[10px] sm:text-xs text-slate-400 uppercase font-semibold">Supplier Aktif</div>
+          <div id="sum-order-suppliers" class="text-base sm:text-xl font-black text-sky-400">0</div>
+        </div>
+        <div class="h-7 w-px bg-slate-700"></div>
+        <div class="text-center">
+          <div class="text-[10px] sm:text-xs text-slate-400 uppercase font-semibold">Total Item</div>
+          <div id="sum-order-items" class="text-base sm:text-xl font-black text-amber-400">0</div>
+        </div>
+        <div class="h-7 w-px bg-slate-700"></div>
+        <div class="text-center bg-emerald-600/25 border border-emerald-500/50 px-3 sm:px-4 py-1 rounded-xl">
+          <div class="text-[10px] sm:text-xs text-emerald-200 uppercase font-bold">Selesai (OK)</div>
+          <div id="sum-order-done" class="text-base sm:text-xl font-black text-emerald-400">0</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * KONFIGURASI SUPABASE BARU (ISI DENGAN PROJECT URL & PUBLISHABLE KEY BARU)
+     * =========================================================================
+     */
+    const SUPABASE_URL = "https://GANTI-PROJECT-ID-ANDA.supabase.co";
+    const SUPABASE_KEY = "GANTI-DENGAN-PUBLISHABLE-KEY-BARU-ANDA";
+
+    function getTodayLocalDate() {
+      const now = new Date();
+      const year = now.getFullYear();
+      const month = String(now.getMonth() + 1).padStart(2, "0");
+      const day = String(now.getDate()).padStart(2, "0");
+      return `${year}-${month}-${day}`;
+    }
+
+    const STORAGE_KEYS = {
+      STOCK_MASTER: "sc_stok_kitchen_master_v1",
+      SUPPLIERS: "sc_stok_kitchen_suppliers_v1",
+      DAY_PREFIX: "sc_stok_kitchen_day_v1_",
+      ORDERS_PREFIX: "sc_stok_kitchen_orders_v1_"
+    };
+
+    const INITIAL_STOCK_MASTER = [
+      { id: "stk-1", name: "ayam ijo", unit: "porsi", limitMin: 10 },
+      { id: "stk-2", name: "ayam bakar", unit: "porsi", limitMin: 15 },
+      { id: "stk-3", name: "ayam fillet", unit: "porsi", limitMin: 10 },
+      { id: "stk-4", name: "ayam lindas", unit: "porsi", limitMin: 10 },
+      { id: "stk-5", name: "ayam suwir", unit: "porsi", limitMin: 10 },
+      { id: "stk-6", name: "ayam kebab", unit: "porsi", limitMin: 8 },
+      { id: "stk-7", name: "ayam soto", unit: "porsi", limitMin: 6 },
+      { id: "stk-8", name: "chicken wings", unit: "porsi", limitMin: 6 },
+      { id: "stk-9", name: "daging kebab", unit: "porsi", limitMin: 8 },
+      { id: "stk-10", name: "daging rice bowl", unit: "porsi", limitMin: 6 },
+      { id: "stk-11", name: "kondimen seafood", unit: "porsi", limitMin: 6 },
+      { id: "stk-12", name: "mix platter", unit: "porsi", limitMin: 10 },
+      { id: "stk-13", name: "sosis", unit: "pack", limitMin: 5 },
+      { id: "stk-14", name: "kentang", unit: "pack", limitMin: 6 },
+      { id: "stk-15", name: "nugget", unit: "pack", limitMin: 6 },
+      { id: "stk-16", name: "saus bolognese", unit: "porsi", limitMin: 5 },
+      { id: "stk-17", name: "kuah tomyum", unit: "porsi", limitMin: 6 },
+      { id: "stk-18", name: "kuah soto", unit: "porsi", limitMin: 6 },
+      { id: "stk-19", name: "kuah asian", unit: "porsi", limitMin: 6 },
+      { id: "stk-20", name: "spaghetti", unit: "porsi", limitMin: 5 },
+      { id: "stk-21", name: "kwetiau", unit: "porsi", limitMin: 6 },
+      { id: "stk-22", name: "mie telur", unit: "pcs", limitMin: 5 },
+      { id: "stk-23", name: "bihun", unit: "pcs", limitMin: 5 },
+      { id: "stk-24", name: "enoki", unit: "pack", limitMin: 5 },
+      { id: "stk-25", name: "sambal lindas", unit: "porsi", limitMin: 5 },
+      { id: "stk-26", name: "mie goreng", unit: "pcs", limitMin: 10 },
+      { id: "stk-27", name: "mie rebus", unit: "pcs", limitMin: 15 },
+      { id: "stk-28", name: "telur", unit: "butir", limitMin: 20 }
+    ];
+
+    const INITIAL_SUPPLIERS = [
+      "Supplier Ayam & Daging",
+      "Supplier Frozen & Snack",
+      "Supplier Sayur & Bahan Kering",
+      "Supplier Umum"
+    ];
+
+    const ORDER_UNIT_OPTIONS = ["pcs", "kg", "gram", "pack", "porsi", "butir", "liter", "ikat", "botol", "box"];
+
+    /**
+     * =========================================================================
+     * APPLICATION STATE & SERVER LOCKS
+     * =========================================================================
+     */
+    let sbClient = null;
+    let syncDebounceTimer = null;
+    let dateLockCache = {}; // { "YYYY-MM-DD": "open" | "locked" | null }
+    let dateLockRealtimeChannel = null;
+    let kitchenAdminAuthenticated = false;
+    let kitchenAdminPasswordSession = "";
+
+    let activeTab = "stock"; // "stock" | "order"
+    let currentDate = getTodayLocalDate();
+    let stockMaster = [];
+    let suppliersList = [];
+    let selectedSupplier = "ALL";
+    let dayData = { stockEntries: {} };
+    let previousDayStockEntries = {};
+    let dayOrders = [];
+    let searchQuery = "";
+    let filterChecked = false;
+    let pendingConfirmFn = null;
+
+    function setCloudStatus(state, label) {
+      const btn = document.getElementById("btn-cloud-status");
+      if (!btn) return;
+      btn.textContent = label;
+      if (state === "synced") {
+        btn.className = "no-print inline-flex items-center text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-2 rounded-xl select-none";
+      } else if (state === "syncing") {
+        btn.className = "no-print inline-flex items-center text-xs font-semibold text-sky-700 bg-sky-50 border border-sky-200 px-3 py-2 rounded-xl select-none";
+      } else if (state === "error") {
+        btn.className = "no-print inline-flex items-center text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 px-3 py-2 rounded-xl select-none";
+      } else {
+        btn.className = "no-print inline-flex items-center text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-300 px-3 py-2 rounded-xl select-none";
+      }
+    }
+
+    function initSupabaseClient() {
+      if (window.supabase && SUPABASE_URL.startsWith("https://") && !SUPABASE_URL.includes("GANTI-PROJECT-ID") && SUPABASE_KEY && !SUPABASE_KEY.includes("GANTI-DENGAN")) {
+        try {
+          sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+          subscribeDateLockRealtime();
+          setCloudStatus("synced", "● Terhubung Supabase");
+          return true;
+        } catch (e) {
+          console.error("Gagal init Supabase:", e);
+          sbClient = null;
+          setCloudStatus("error", "● Error Supabase");
+          return false;
+        }
+      }
+      sbClient = null;
+      setCloudStatus("warn", "● Mode Lokal (Isi URL Supabase)");
+      return false;
+    }
+
+    function subscribeDateLockRealtime() {
+      if (!sbClient) return;
+      if (dateLockRealtimeChannel) sbClient.removeChannel(dateLockRealtimeChannel);
+      dateLockRealtimeChannel = sbClient
+        .channel("kitchen-stock-date-locks-live")
+        .on("postgres_changes", { event: "*", schema: "public", table: "kitchen_stock_date_locks" }, async (payload) => {
+          const changedDate = payload.new?.work_date || payload.old?.work_date;
+          if (changedDate) {
+            await pullDateLockFromCloud(changedDate);
+          }
+          if (changedDate === currentDate) {
+            renderActiveTabView();
+            showToast(`Status kunci tanggal ${formatDateIndo(currentDate)} diperbarui dari server.`);
+          }
+          const adminTarget = document.getElementById("admin-target-date")?.value;
+          if (adminTarget && changedDate === adminTarget) {
+            updateAdminTargetDateStatus();
+          }
+        })
+        .subscribe();
+    }
+
+    /**
+     * Aturan Akses Tanggal Terpusat:
+     * - Tabel server `kitchen_stock_date_locks` menyimpan `status`: 'open' | 'locked'
+     * - Jika ada baris di server:
+     *     'open'   -> Terbuka untuk semua user (meskipun tanggal kemarin/lampau!)
+     *     'locked' -> Terkunci untuk user biasa (hanya admin yang bisa edit)
+     * - Jika belum ada baris di server:
+     *     Tanggal hari ini (>= today) -> 'open'
+     *     Tanggal lampau (< today)    -> 'locked' (terkunci otomatis sampai admin membukanya)
+     */
+    async function pullDateLockFromCloud(dateStr = currentDate) {
+      if (!sbClient || !navigator.onLine) return false;
+      const { data, error } = await sbClient
+        .from("kitchen_stock_date_locks")
+        .select("status")
+        .eq("work_date", dateStr)
+        .maybeSingle();
+
+      if (error) {
+        console.warn("Gagal membaca status kunci tanggal:", error.message);
+        return false;
+      }
+      dateLockCache[dateStr] = data ? data.status : null;
+      return true;
+    }
+
+    function getEffectiveDateLockStatus(dateStr = currentDate) {
+      const serverStatus = dateLockCache[dateStr];
+      if (serverStatus === "open" || serverStatus === "locked") {
+        return serverStatus;
+      }
+      return dateStr < getTodayLocalDate() ? "locked" : "open";
+    }
+
+    function canEditDailyData(dateStr = currentDate) {
+      if (kitchenAdminAuthenticated) return true;
+      return getEffectiveDateLockStatus(dateStr) === "open";
+    }
+
+    function requireDailyEditPermission() {
+      if (canEditDailyData(currentDate)) return true;
+      showToast(`Tanggal ${formatDateIndo(currentDate)} terkunci. Minta Admin membuka kunci tanggal ini di server.`, true);
+      return false;
+    }
+
+    function updateDateLockBanner() {
+      const banner = document.getElementById("date-lock-banner");
+      const textEl = document.getElementById("date-lock-banner-text");
+      const lockBtn = document.getElementById("btn-user-lock-today");
+      const status = getEffectiveDateLockStatus(currentDate);
+      const isServerOverride = dateLockCache[currentDate] === "open" || dateLockCache[currentDate] === "locked";
+
+      if (kitchenAdminAuthenticated) {
+        banner.className = "flex-1 px-3.5 py-2.5 rounded-xl border text-xs font-bold flex items-center justify-between gap-2 bg-violet-50 border-violet-300 text-violet-950";
+        textEl.textContent = `👑 MODE ADMIN AKTIF — Status user untuk ${formatDateIndo(currentDate)}: ${status === "open" ? "TERBUKA" : "TERKUNCI"}.`;
+        lockBtn.classList.add("hidden");
+        return;
+      }
+
+      if (status === "open") {
+        banner.className = "flex-1 px-3.5 py-2.5 rounded-xl border text-xs font-bold flex items-center justify-between gap-2 bg-emerald-50 border-emerald-200 text-emerald-900";
+        textEl.textContent = isServerOverride && currentDate < getTodayLocalDate()
+          ? `🔓 Tanggal ${formatDateIndo(currentDate)} DIBUKA OLEH ADMIN di server untuk input/revisi.`
+          : `🔓 Tanggal ${formatDateIndo(currentDate)} terbuka untuk pengisian stok.`;
+        lockBtn.classList.remove("hidden");
+      } else {
+        banner.className = "flex-1 px-3.5 py-2.5 rounded-xl border text-xs font-bold flex items-center justify-between gap-2 bg-rose-50 border-rose-200 text-rose-900";
+        textEl.textContent = `🔒 Tanggal ${formatDateIndo(currentDate)} TERKUNCI. Hubungi Admin jika perlu membuka kunci.`;
+        lockBtn.classList.add("hidden");
+      }
+    }
+
+    async function userLockCurrentDate() {
+      if (!canEditDailyData(currentDate)) return;
+      if (!sbClient || !navigator.onLine) {
+        showToast("Tidak dapat mengunci: koneksi server Supabase belum aktif.", true);
+        return;
+      }
+      openConfirmModal(
+        "Kunci Data Tanggal Ini?",
+        `Setelah dikunci, staf tidak bisa mengubah data Stok & Order pada ${formatDateIndo(currentDate)} sampai Admin membukanya kembali.`,
+        async () => {
+          const { error } = await sbClient.rpc("lock_kitchen_stock_date", { p_work_date: currentDate });
+          if (error) {
+            showToast(error.message || "Gagal mengunci tanggal di server.", true);
+            return;
+          }
+          await syncDayToCloud(currentDate);
+          await pullDateLockFromCloud(currentDate);
+          renderActiveTabView();
+          showToast(`Data ${formatDateIndo(currentDate)} berhasil dikunci di server.`);
+        }
+      );
+    }
+
+    /**
+     * =========================================================================
+     * SUPABASE MASTER & DAILY SYNC
+     * =========================================================================
+     */
+    async function syncMastersToCloud() {
+      if (!sbClient || !navigator.onLine) return;
+      setCloudStatus("syncing", "↻ Menyimpan Master...");
+      const { error } = await sbClient
+        .from("kitchen_stock_masters")
+        .upsert({
+          id: "default",
+          stock_master: stockMaster,
+          suppliers: suppliersList,
+          updated_at: new Date().toISOString()
+        });
+      if (error) {
+        console.warn("Sync masters gagal:", error.message);
+        setCloudStatus("error", "● Gagal Sync Master");
+      } else {
+        setCloudStatus("synced", "● Tersinkron Supabase");
+      }
+    }
+
+    async function pullMastersFromCloud() {
+      if (!sbClient || !navigator.onLine) return false;
+      const { data, error } = await sbClient
+        .from("kitchen_stock_masters")
+        .select("stock_master, suppliers")
+        .eq("id", "default")
+        .maybeSingle();
+
+      if (error) {
+        console.warn("Pull masters gagal:", error.message);
+        setCloudStatus("error", "● Gagal Baca Master");
+        return false;
+      }
+      if (!data) {
+        await syncMastersToCloud();
+        return false;
+      }
+
+      let changed = false;
+      if (Array.isArray(data.stock_master) && data.stock_master.length > 0) {
+        stockMaster = data.stock_master;
+        changed = true;
+      }
+      if (Array.isArray(data.suppliers) && data.suppliers.length > 0) {
+        suppliersList = data.suppliers;
+        changed = true;
+      }
+
+      if (changed) {
+        localStorage.setItem(STORAGE_KEYS.STOCK_MASTER, JSON.stringify(stockMaster));
+        localStorage.setItem(STORAGE_KEYS.SUPPLIERS, JSON.stringify(suppliersList));
+      } else {
+        await syncMastersToCloud();
+      }
+      return changed;
+    }
+
+    async function syncDayToCloud(dateStr = currentDate) {
+      if (!sbClient || !navigator.onLine) return;
+      setCloudStatus("syncing", "↻ Sinkronisasi...");
+      const [{ error: errLog }, { error: errOrd }] = await Promise.all([
+        sbClient.from("kitchen_stock_daily_logs").upsert({
+          log_date: dateStr,
+          stock_entries: dayData.stockEntries || {},
+          updated_at: new Date().toISOString()
+        }),
+        sbClient.from("kitchen_stock_daily_orders").upsert({
+          log_date: dateStr,
+          orders: dayOrders || [],
+          updated_at: new Date().toISOString()
+        })
+      ]);
+
+      if (errLog || errOrd) {
+        console.warn("Sync harian gagal:", errLog?.message || errOrd?.message);
+        setCloudStatus("error", "● Gagal Sync Cloud");
+      } else {
+        setCloudStatus("synced", "● Tersinkron Supabase");
+      }
+    }
+
+    function scheduleDayCloudSync(dateStr = currentDate) {
+      if (!sbClient) return;
+      if (syncDebounceTimer) clearTimeout(syncDebounceTimer);
+      syncDebounceTimer = setTimeout(() => {
+        syncDayToCloud(dateStr);
+      }, 500);
+    }
+
+    async function pullDayFromCloud(dateStr = currentDate) {
+      if (!sbClient || !navigator.onLine) return false;
+      setCloudStatus("syncing", "↻ Memuat Cloud...");
+      const [{ data: logRow, error: errLog }, { data: ordRow, error: errOrd }] = await Promise.all([
+        sbClient.from("kitchen_stock_daily_logs").select("stock_entries").eq("log_date", dateStr).maybeSingle(),
+        sbClient.from("kitchen_stock_daily_orders").select("orders").eq("log_date", dateStr).maybeSingle()
+      ]);
+
+      if (errLog || errOrd) {
+        console.warn("Pull harian gagal:", errLog?.message || errOrd?.message);
+        setCloudStatus("error", "● Gagal Muat Cloud");
+        return false;
+      }
+
+      let pulled = false;
+      if (logRow) {
+        dayData = { stockEntries: logRow.stock_entries || {} };
+        localStorage.setItem(STORAGE_KEYS.DAY_PREFIX + dateStr, JSON.stringify(dayData));
+        pulled = true;
+      }
+      if (ordRow && Array.isArray(ordRow.orders)) {
+        dayOrders = ordRow.orders;
+        localStorage.setItem(STORAGE_KEYS.ORDERS_PREFIX + dateStr, JSON.stringify(dayOrders));
+        updateOrderBadge();
+        pulled = true;
+      }
+
+      await pullDateLockFromCloud(dateStr);
+      setCloudStatus("synced", "● Tersinkron Supabase");
+      return pulled;
+    }
+
+    /**
+     * =========================================================================
+     * ADMIN SERVER ACTIONS (UNLOCK / LOCK ANY DATE)
+     * =========================================================================
+     */
+    function openKitchenAdmin() {
+      const targetPicker = document.getElementById("admin-target-date");
+      const stockDatePicker = document.getElementById("admin-stock-date");
+      if (targetPicker) targetPicker.value = currentDate;
+      if (stockDatePicker) stockDatePicker.value = currentDate;
+
+      document.getElementById("admin-login-panel").classList.remove("hidden");
+      document.getElementById("admin-actions-panel").classList.add("hidden");
+      document.getElementById("admin-login-desc").textContent = "Masukkan password admin untuk membuka pengaturan server.";
+      document.getElementById("admin-password-input").value = "";
+      document.getElementById("admin-password-error").classList.add("hidden");
+      document.getElementById("kitchen-admin-modal").classList.remove("hidden");
+    }
+
+    function closeKitchenAdmin() {
+      document.getElementById("kitchen-admin-modal").classList.add("hidden");
+    }
+
+    async function updateAdminTargetDateStatus() {
+      const targetDate = document.getElementById("admin-target-date").value;
+      const statusBox = document.getElementById("admin-target-date-status");
+      if (!targetDate || !statusBox) return;
+      statusBox.textContent = "Memeriksa status tanggal di server...";
+      if (sbClient && navigator.onLine) {
+        await pullDateLockFromCloud(targetDate);
+      }
+      const st = getEffectiveDateLockStatus(targetDate);
+      statusBox.textContent = st === "open"
+        ? `Status ${formatDateIndo(targetDate)}: 🔓 TERBUKA untuk semua user`
+        : `Status ${formatDateIndo(targetDate)}: 🔒 TERKUNCI bagi user biasa`;
+    }
+
+    async function authenticateKitchenAdmin() {
+      const value = document.getElementById("admin-password-input").value;
+      if (!value) {
+        document.getElementById("admin-password-error").classList.remove("hidden");
+        return;
+      }
+      if (!sbClient || !navigator.onLine) {
+        showToast("Login admin memerlukan koneksi ke server Supabase.", true);
+        return;
+      }
+
+      const { data, error } = await sbClient.functions.invoke("kitchen-stock-admin", {
+        body: { action: "verify", password: value }
+      });
+
+      if (error || !data?.success) {
+        document.getElementById("admin-password-error").classList.remove("hidden");
+        showToast(data?.error || "Password admin salah atau Edge Function belum aktif.", true);
+        return;
+      }
+
+      kitchenAdminPasswordSession = value;
+      kitchenAdminAuthenticated = true;
+      renderActiveTabView();
+      document.getElementById("admin-login-panel").classList.add("hidden");
+      document.getElementById("admin-actions-panel").classList.remove("hidden");
+      document.getElementById("admin-login-desc").textContent = "Mode Admin aktif. Anda dapat membuka/mengunci tanggal mana pun di server.";
+      await updateAdminTargetDateStatus();
+    }
+
+    async function adminSetServerDateLock(newStatus) {
+      if (!kitchenAdminAuthenticated || !kitchenAdminPasswordSession) {
+        showToast("Sesi admin tidak valid. Silakan login kembali.", true);
+        return;
+      }
+      if (!sbClient || !navigator.onLine) {
+        showToast("Koneksi server Supabase tidak tersedia.", true);
+        return;
+      }
+      const targetDate = document.getElementById("admin-target-date").value;
+      if (!targetDate) {
+        showToast("Pilih tanggal target terlebih dahulu.", true);
+        return;
+      }
+
+      const actionLabel = newStatus === "open" ? "Membuka kunci" : "Mengunci";
+      setCloudStatus("syncing", `↻ ${actionLabel} ${targetDate}...`);
+
+      const { data, error } = await sbClient.functions.invoke("kitchen-stock-admin", {
+        body: {
+          action: "set_date_lock",
+          password: kitchenAdminPasswordSession,
+          work_date: targetDate,
+          status: newStatus
+        }
+      });
+
+      if (error || !data?.success) {
+        setCloudStatus("error", "● Gagal Ubah Kunci");
+        showToast(data?.error || error?.message || "Server menolak perubahan status tanggal.", true);
+        return;
+      }
+
+      await pullDateLockFromCloud(targetDate);
+      await updateAdminTargetDateStatus();
+
+      // Langsung muat tanggal tersebut jika admin membukanya agar mudah dipantau
+      if (targetDate !== currentDate) {
+        document.getElementById("shared-date").value = targetDate;
+        loadDayData(targetDate);
+        await pullDayFromCloud(targetDate);
+        await loadPreviousDayStockEntries(targetDate);
+      }
+      renderActiveTabView();
+      setCloudStatus("synced", "● Tersinkron Supabase");
+      showToast(
+        newStatus === "open"
+          ? `🔓 Tanggal ${formatDateIndo(targetDate)} DIBUKA di server untuk semua user!`
+          : `🔒 Tanggal ${formatDateIndo(targetDate)} DIKUNCI di server.`
+      );
+    }
+
+    async function adminOpenStockDate() {
+      if (!kitchenAdminAuthenticated) { showToast("Masuk sebagai admin terlebih dahulu.", true); return; }
+      const targetDate = document.getElementById("admin-stock-date").value;
+      if (!targetDate) { showToast("Pilih tanggal yang ingin diubah.", true); return; }
+      document.getElementById("shared-date").value = targetDate;
+      loadDayData(targetDate);
+      if (sbClient && navigator.onLine) await pullDayFromCloud(targetDate);
+      await loadPreviousDayStockEntries(targetDate);
+      switchTab("stock");
+      renderStockTab();
+      closeKitchenAdmin();
+      showToast(`Stock Opname ${formatDateIndo(targetDate)} dibuka. Admin dapat mengedit Stock Awal.`);
+    }
+
+    function logoutKitchenAdmin() {
+      kitchenAdminAuthenticated = false;
+      kitchenAdminPasswordSession = "";
+      closeKitchenAdmin();
+      renderActiveTabView();
+      showToast("Mode admin dinonaktifkan.");
+    }
+
+    async function resetTodayActiveSection() {
+      if (!kitchenAdminAuthenticated) { showToast("Akses admin diperlukan.", true); return; }
+      const label = activeTab === "stock" ? "Stock Opname Kitchen" : "List Order Supplier";
+      if (!confirm(`Reset ${label} pada ${formatDateIndo(currentDate)}?`)) return;
+      if (activeTab === "stock") {
+        dayData.stockEntries = {};
+        localStorage.setItem(STORAGE_KEYS.DAY_PREFIX + currentDate, JSON.stringify(dayData));
+        renderStockTab();
+      } else {
+        dayOrders = [];
+        localStorage.setItem(STORAGE_KEYS.ORDERS_PREFIX + currentDate, JSON.stringify(dayOrders));
+        updateOrderBadge();
+        renderOrderTab();
+      }
+      if (sbClient && navigator.onLine) await syncDayToCloud(currentDate);
+      showToast(`${label} berhasil direset.`);
+      closeKitchenAdmin();
+    }
+
+    async function resetAllNumbersForSelectedDay() {
+      if (!kitchenAdminAuthenticated) { showToast("Akses admin diperlukan.", true); return; }
+      if (!confirm(`Reset seluruh data Stock Opname dan List Order Supplier pada ${formatDateIndo(currentDate)}?`)) return;
+      dayData = { stockEntries: {} };
+      dayOrders = [];
+      localStorage.setItem(STORAGE_KEYS.DAY_PREFIX + currentDate, JSON.stringify(dayData));
+      localStorage.setItem(STORAGE_KEYS.ORDERS_PREFIX + currentDate, JSON.stringify(dayOrders));
+      updateOrderBadge();
+      renderActiveTabView();
+      if (sbClient && navigator.onLine) {
+        if (syncDebounceTimer) clearTimeout(syncDebounceTimer);
+        await syncDayToCloud(currentDate);
+      }
+      showToast("Semua data pada tanggal terpilih berhasil direset.");
+    }
+
+    async function deleteSelectedMonthData() {
+      if (!kitchenAdminAuthenticated) { showToast("Akses admin diperlukan.", true); return; }
+      const monthStart = `${currentDate.slice(0, 7)}-01`;
+      const [year, month] = currentDate.slice(0, 7).split("-").map(Number);
+      const lastDay = new Date(year, month, 0).getDate();
+      const monthEnd = `${currentDate.slice(0, 7)}-${String(lastDay).padStart(2, "0")}`;
+      if (!confirm(`HAPUS PERMANEN semua data harian bulan ${currentDate.slice(0, 7)} (${monthStart} s.d. ${monthEnd}) dari server? Data master tetap aman.`)) return;
+      if (!sbClient || !navigator.onLine) {
+        showToast("Tidak terhubung ke Supabase.", true);
+        return;
+      }
+      setCloudStatus("syncing", "↻ Menghapus data bulanan...");
+      const [logsResult, ordersResult] = await Promise.all([
+        sbClient.from("kitchen_stock_daily_logs").delete().gte("log_date", monthStart).lte("log_date", monthEnd),
+        sbClient.from("kitchen_stock_daily_orders").delete().gte("log_date", monthStart).lte("log_date", monthEnd)
+      ]);
+      if (logsResult.error || ordersResult.error) {
+        setCloudStatus("error", "● Gagal Hapus Data");
+        showToast("Gagal menghapus data server.", true);
+        return;
+      }
+      dayData = { stockEntries: {} };
+      dayOrders = [];
+      localStorage.setItem(STORAGE_KEYS.DAY_PREFIX + currentDate, JSON.stringify(dayData));
+      localStorage.setItem(STORAGE_KEYS.ORDERS_PREFIX + currentDate, JSON.stringify(dayOrders));
+      renderActiveTabView();
+      updateOrderBadge();
+      setCloudStatus("synced", "● Data bulanan terhapus");
+      showToast(`Data transaksi bulan ${currentDate.slice(0, 7)} berhasil dihapus.`);
+    }
+
+    /**
+     * =========================================================================
+     * MONTHLY REPORT
+     * =========================================================================
+     */
+    let monthlyReportRows = [];
+    function openMonthlyReport() {
+      document.getElementById("monthly-report-month").value = currentDate.slice(0, 7);
+      document.getElementById("monthly-report-content").innerHTML = "";
+      document.getElementById("monthly-report-status").textContent = "Pilih bulan lalu tekan Tampilkan Rekap.";
+      document.getElementById("monthly-report-modal").classList.remove("hidden");
+    }
+
+    async function loadMonthlyReport() {
+      const ym = document.getElementById("monthly-report-month").value;
+      if (!/^\d{4}-\d{2}$/.test(ym)) { showToast("Pilih bulan terlebih dahulu.", true); return; }
+      const [yy, mm] = ym.split("-").map(Number);
+      const last = new Date(yy, mm, 0).getDate();
+      const start = `${ym}-01`, end = `${ym}-${String(last).padStart(2, "0")}`;
+      let logs = [], orders = [];
+      document.getElementById("monthly-report-status").textContent = "Mengambil data bulanan...";
+      if (sbClient && navigator.onLine) {
+        const [lr, or] = await Promise.all([
+          sbClient.from("kitchen_stock_daily_logs").select("log_date,stock_entries").gte("log_date", start).lte("log_date", end).order("log_date"),
+          sbClient.from("kitchen_stock_daily_orders").select("log_date,orders").gte("log_date", start).lte("log_date", end).order("log_date")
+        ]);
+        if (lr.error || or.error) {
+          document.getElementById("monthly-report-status").textContent = "Gagal membaca data server.";
+          showToast("Gagal mengambil rekap bulanan.", true);
+          return;
+        }
+        logs = lr.data || [];
+        orders = or.data || [];
+      }
+      const orderMap = Object.fromEntries(orders.map(x => [x.log_date, Array.isArray(x.orders) ? x.orders : []]));
+      const stockNameMap = Object.fromEntries(stockMaster.map(s => [s.id, s.name]));
+      const rows = logs.map(row => {
+        const stock = row.stock_entries || {};
+        const ord = orderMap[row.log_date] || [];
+        return { date: row.log_date, stockCount: Object.keys(stock).length, orderCount: ord.length, stock, orders: ord };
+      });
+      monthlyReportRows = rows;
+      const totalOrders = rows.reduce((a, r) => a + r.orderCount, 0);
+      const stockDetails = rows.flatMap(r => Object.entries(r.stock).map(([id, v]) => ({
+        date: r.date,
+        name: stockNameMap[id] || id,
+        ...(v && typeof v === "object" ? v : { value: v })
+      })));
+      const orderDetails = rows.flatMap(r => r.orders.map(o => ({ date: r.date, ...o })));
+      const esc = v => escapeHtml(String(v ?? ""));
+      const table = (heads, body) => `<div class="overflow-x-auto mb-5"><table class="w-full text-xs border-collapse"><thead><tr>${heads.map(h => `<th class="bg-slate-900 text-white border p-2 text-left">${h}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
+      const dailyBody = rows.map(r => `<tr><td class="border p-2">${r.date}</td><td class="border p-2 text-right">${r.stockCount}</td><td class="border p-2 text-right">${r.orderCount}</td></tr>`).join("") || `<tr><td colspan="3" class="border p-3 text-center">Belum ada data pada bulan ini.</td></tr>`;
+      const stockBody = stockDetails.map(x => `<tr><td class="border p-2">${esc(x.date)}</td><td class="border p-2">${esc(x.name)}</td><td class="border p-2">${esc(x.awal ?? "")}</td><td class="border p-2">${esc(x.tambahan ?? "")}</td><td class="border p-2">${esc(x.sisa ?? "")}</td></tr>`).join("");
+      const orderBody = orderDetails.map(x => `<tr><td class="border p-2">${esc(x.date)}</td><td class="border p-2">${esc(x.supplier ?? "")}</td><td class="border p-2">${esc(x.name ?? "")}</td><td class="border p-2">${esc(x.qty ?? "")}</td><td class="border p-2">${esc(x.unit ?? "")}</td><td class="border p-2">${esc(x.note ?? "")}</td></tr>`).join("");
+
+      document.getElementById("monthly-report-content").innerHTML = `
+        <div id="monthly-report-print" class="bg-white text-slate-900 p-3 sm:p-5 min-w-[700px]">
+          <div class="text-center border-b-4 border-amber-400 pb-3 mb-4">
+            <div class="font-black text-2xl">SCOOTER COFFEE • STOK KITCHEN</div>
+            <div class="font-black text-xl mt-1">REKAPITULASI BULAN ${esc(ym)}</div>
+          </div>
+          <div class="grid grid-cols-3 gap-2 mb-5">
+            <div class="border rounded-lg p-3"><div class="text-xs text-slate-500">Hari Tercatat</div><div class="text-xl font-black">${rows.length}</div></div>
+            <div class="border rounded-lg p-3"><div class="text-xs text-slate-500">Entri Stok</div><div class="text-xl font-black">${stockDetails.length}</div></div>
+            <div class="border rounded-lg p-3"><div class="text-xs text-slate-500">Total Order</div><div class="text-xl font-black">${totalOrders}</div></div>
+          </div>
+          <h4 class="font-black mb-2">A. Rekap Harian</h4>
+          ${table(["Tanggal", "Jumlah Item Stok", "Jumlah Order"], dailyBody)}
+          <h4 class="font-black mb-2">B. Detail Stock Opname</h4>
+          ${table(["Tanggal", "Nama Bahan", "Stock Awal", "Tambahan", "Stock Sisa"], stockBody || `<tr><td colspan="5" class="border p-3">Tidak ada detail stok.</td></tr>`)}
+          <h4 class="font-black mb-2">C. Detail Order Supplier</h4>
+          ${table(["Tanggal", "Supplier", "Barang", "Jumlah", "Satuan", "Catatan"], orderBody || `<tr><td colspan="6" class="border p-3">Tidak ada order.</td></tr>`)}
+        </div>`;
+      document.getElementById("monthly-report-status").textContent = `Selesai: ${rows.length} hari berisi data, ${totalOrders} item order.`;
+    }
+
+    function exportMonthlyExcel() {
+      if (!monthlyReportRows.length) { showToast("Tampilkan rekap terlebih dahulu.", true); return; }
+      if (!window.XLSX) { showToast("Library Excel belum tersedia.", true); return; }
+      const stockNameMap = Object.fromEntries(stockMaster.map(s => [s.id, s.name]));
+      const wb = XLSX.utils.book_new();
+      const daily = monthlyReportRows.map(r => ({ Tanggal: r.date, "Item Stok": r.stockCount, "Jumlah Order": r.orderCount }));
+      const stocks = [], orders = [];
+      monthlyReportRows.forEach(r => {
+        Object.entries(r.stock).forEach(([id, v]) => stocks.push({ Tanggal: r.date, Bahan: stockNameMap[id] || id, ...(v && typeof v === "object" ? v : { Nilai: v }) }));
+        r.orders.forEach(o => orders.push({ Tanggal: r.date, ...o }));
+      });
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(daily), "Rekap Harian");
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(stocks), "Stock Opname");
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(orders), "Order Supplier");
+      XLSX.writeFile(wb, `Rekap_Stok_Kitchen_${document.getElementById("monthly-report-month").value}.xlsx`);
+    }
+
+    async function exportMonthlyImage() {
+      const el = document.getElementById("monthly-report-print");
+      if (!el) { showToast("Tampilkan rekap terlebih dahulu.", true); return; }
+      const canvas = await html2canvas(el, { scale: 2, backgroundColor: "#ffffff", useCORS: true });
+      const a = document.createElement("a");
+      a.download = `Rekap_Stok_Kitchen_${document.getElementById("monthly-report-month").value}.png`;
+      a.href = canvas.toDataURL("image/png");
+      a.click();
+    }
+
+    /**
+     * =========================================================================
+     * INITIALIZATION & STORAGE
+     * =========================================================================
+     */
+    async function init() {
+      loadMasters();
+      document.getElementById("shared-date").value = currentDate;
+      loadDayData(currentDate);
+      bindEvents();
+      switchTab("stock");
+
+      if (initSupabaseClient()) {
+        await pullMastersFromCloud();
+        await pullDayFromCloud(currentDate);
+      }
+      await loadPreviousDayStockEntries(currentDate);
+      renderActiveTabView();
+    }
+
+    function loadMasters() {
+      try {
+        const s = JSON.parse(localStorage.getItem(STORAGE_KEYS.STOCK_MASTER));
+        stockMaster = Array.isArray(s) && s.length > 0 ? s : JSON.parse(JSON.stringify(INITIAL_STOCK_MASTER));
+      } catch (e) {
+        stockMaster = JSON.parse(JSON.stringify(INITIAL_STOCK_MASTER));
+      }
+      try {
+        const sup = JSON.parse(localStorage.getItem(STORAGE_KEYS.SUPPLIERS));
+        suppliersList = Array.isArray(sup) && sup.length > 0 ? sup : [...INITIAL_SUPPLIERS];
+      } catch (e) {
+        suppliersList = [...INITIAL_SUPPLIERS];
+      }
+    }
+
+    function saveMasters() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.STOCK_MASTER, JSON.stringify(stockMaster));
+        localStorage.setItem(STORAGE_KEYS.SUPPLIERS, JSON.stringify(suppliersList));
+        syncMastersToCloud();
+      } catch (e) {
+        showToast("Gagal menyimpan pengaturan master.", true);
+      }
+    }
+
+    function getPreviousDateString(dateStr) {
+      const [y, m, d] = dateStr.split("-").map(Number);
+      const previous = new Date(y, m - 1, d);
+      previous.setDate(previous.getDate() - 1);
+      return `${previous.getFullYear()}-${String(previous.getMonth() + 1).padStart(2, "0")}-${String(previous.getDate()).padStart(2, "0")}`;
+    }
+
+    async function loadPreviousDayStockEntries(dateStr = currentDate) {
+      const previousDate = getPreviousDateString(dateStr);
+      let entries = null;
+      if (sbClient && navigator.onLine) {
+        const { data, error } = await sbClient
+          .from("kitchen_stock_daily_logs")
+          .select("stock_entries")
+          .eq("log_date", previousDate)
+          .maybeSingle();
+        if (!error && data) entries = data.stock_entries || {};
+      }
+      if (!entries) {
+        try {
+          const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS.DAY_PREFIX + previousDate) || "null");
+          entries = raw?.stockEntries || {};
+        } catch (e) {
+          entries = {};
+        }
+      }
+      if (dateStr === currentDate) {
+        previousDayStockEntries = entries || {};
+        if (activeTab === "stock") renderStockTab();
+      }
+      return entries || {};
+    }
+
+    function loadDayData(dateStr) {
+      currentDate = dateStr;
+      previousDayStockEntries = {};
+      const indo = formatDateIndo(dateStr);
+      document.getElementById("footer-date-stock").textContent = `(${indo})`;
+      document.getElementById("footer-date-order").textContent = `(${indo})`;
+
+      try {
+        const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS.DAY_PREFIX + dateStr));
+        dayData = raw ? { stockEntries: raw.stockEntries || {} } : { stockEntries: {} };
+      } catch (e) {
+        dayData = { stockEntries: {} };
+      }
+
+      try {
+        const rawOrders = JSON.parse(localStorage.getItem(STORAGE_KEYS.ORDERS_PREFIX + dateStr));
+        dayOrders = Array.isArray(rawOrders) ? rawOrders : [];
+      } catch (e) {
+        dayOrders = [];
+      }
+      updateOrderBadge();
+    }
+
+    function saveDayData() {
+      if (!requireDailyEditPermission()) return;
+      try {
+        localStorage.setItem(STORAGE_KEYS.DAY_PREFIX + currentDate, JSON.stringify(dayData));
+        scheduleDayCloudSync(currentDate);
+      } catch (e) {
+        showToast("Gagal menyimpan data harian.", true);
+      }
+    }
+
+    function saveOrders() {
+      if (!requireDailyEditPermission()) return;
+      try {
+        localStorage.setItem(STORAGE_KEYS.ORDERS_PREFIX + currentDate, JSON.stringify(dayOrders));
+        updateOrderBadge();
+        scheduleDayCloudSync(currentDate);
+      } catch (e) {
+        showToast("Gagal menyimpan daftar order supplier.", true);
+      }
+    }
+
+    function updateOrderBadge() {
+      const el = document.getElementById("badge-order-count");
+      if (el) el.textContent = String(dayOrders.length);
+    }
+
+    function renderActiveTabView() {
+      updateDateLockBanner();
+      if (activeTab === "stock") renderStockTab();
+      else renderOrderTab();
+    }
+
+    /**
+     * =========================================================================
+     * TAB SWITCHING
+     * =========================================================================
+     */
+    function switchTab(tab) {
+      activeTab = tab;
+      searchQuery = "";
+      filterChecked = false;
+      document.getElementById("search-input").value = "";
+      document.getElementById("clear-search").classList.add("hidden");
+      document.getElementById("filter-checkbox").checked = false;
+
+      const tabStockBtn = document.getElementById("tab-stock");
+      const tabOrderBtn = document.getElementById("tab-order");
+      const viewStock = document.getElementById("view-stock");
+      const viewOrder = document.getElementById("view-order");
+      const footerStock = document.getElementById("footer-stock");
+      const footerOrder = document.getElementById("footer-order");
+
+      const activeClass = "py-3 px-4 rounded-xl font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-2 bg-slate-900 text-white shadow-sm";
+      const inactiveClass = "py-3 px-4 rounded-xl font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100";
+
+      tabStockBtn.className = tab === "stock" ? activeClass : inactiveClass;
+      tabOrderBtn.className = tab === "order" ? activeClass : inactiveClass;
+
+      viewStock.classList.toggle("hidden", tab !== "stock");
+      viewOrder.classList.toggle("hidden", tab !== "order");
+      footerStock.classList.toggle("hidden", tab !== "stock");
+      footerOrder.classList.toggle("hidden", tab !== "order");
+
+      if (tab === "stock") {
+        document.getElementById("main-page-title").textContent = "STOCK OPNAME KITCHEN";
+        document.getElementById("search-input").placeholder = "Cari nama stock (misal: ayam, kwetiau, telur)...";
+        document.getElementById("filter-label").textContent = "Hanya STOK MENIPIS";
+        document.getElementById("btn-add-item").textContent = "+ Tambah Stock";
+        document.getElementById("helper-tip").innerHTML = '💡 <strong>Tips:</strong> Jika <strong>Stock Sisa &le; Limit Min</strong>, notifikasi <strong>STOK MENIPIS</strong> langsung muncul.';
+      } else {
+        document.getElementById("main-page-title").textContent = "LIST ORDER SUPPLIER KITCHEN";
+        document.getElementById("search-input").placeholder = "Cari barang order atau nama supplier...";
+        document.getElementById("filter-label").textContent = "Sembunyikan yang sudah OK";
+        document.getElementById("btn-add-item").textContent = "+ Tambah Supplier";
+        document.getElementById("helper-tip").innerHTML = '💡 <strong>Tips:</strong> Pisahkan order per supplier, klik <strong>Tarik Stok Menipis</strong>, lalu export gambar atau salin WA.';
+      }
+      renderActiveTabView();
+    }
+
+    /**
+     * =========================================================================
+     * VIEW 1: STOCK OPNAME KITCHEN
+     * =========================================================================
+     */
+    function computeStockRow(item) {
+      const entry = dayData.stockEntries[item.id] || {};
+      const hasManualAwal = entry.awal !== "" && entry.awal !== undefined && entry.awal !== null && !isNaN(Number(entry.awal));
+      const previousEntry = previousDayStockEntries[item.id] || {};
+      const previousSisa = previousEntry.sisa;
+      const hasPreviousSisa = previousSisa !== "" && previousSisa !== undefined && previousSisa !== null && !isNaN(Number(previousSisa));
+      const effectiveAwal = hasManualAwal ? entry.awal : (hasPreviousSisa ? previousSisa : "");
+      const hasAwal = effectiveAwal !== "" && effectiveAwal !== undefined && effectiveAwal !== null && !isNaN(Number(effectiveAwal));
+      const hasTambahan = entry.tambahan !== "" && entry.tambahan !== undefined && entry.tambahan !== null && !isNaN(Number(entry.tambahan));
+      const hasSisa = entry.sisa !== "" && entry.sisa !== undefined && entry.sisa !== null && !isNaN(Number(entry.sisa));
+
+      const awalNum = hasAwal ? Number(effectiveAwal) : 0;
+      const tambahanNum = hasTambahan ? Number(entry.tambahan) : 0;
+      const sisaNum = hasSisa ? Number(entry.sisa) : 0;
+      const limitMin = Math.max(0, Number(item.limitMin ?? 6));
+      const isLowStock = hasSisa && sisaNum <= limitMin;
+
+      return {
+        entry,
+        hasManualAwal,
+        isAutoAwal: !hasManualAwal && hasPreviousSisa,
+        hasAwal,
+        hasTambahan,
+        hasSisa,
+        awalNum,
+        tambahanNum,
+        sisaNum,
+        limitMin,
+        isLowStock
+      };
+    }
+
+    function buildStockNotifBadge(calc, unit) {
+      if (calc.isLowStock) {
+        return `
+          <div class="inline-flex flex-col items-center gap-0.5">
+            <span class="low-stock-pulse inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-black tracking-wide shadow-2xs">
+              <span>⚠️</span><span>STOK MENIPIS</span>
+            </span>
+            <span class="text-[10px] font-bold text-rose-700">Sisa ${calc.sisaNum} &le; Limit ${calc.limitMin} ${escapeHtml(unit)}</span>
+          </div>`;
+      }
+      if (calc.hasSisa) {
+        return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-[11px] font-bold"><span>✓</span><span>Stok Aman</span></span>`;
+      }
+      return `<span class="text-xs text-slate-400 italic">-</span>`;
+    }
+
+    function updateLowStockBannerAndCounters() {
+      const lowItems = [];
+      stockMaster.forEach((item) => {
+        const calc = computeStockRow(item);
+        if (calc.isLowStock) lowItems.push({ item, calc });
+      });
+
+      const lowCount = lowItems.length;
+      document.getElementById("sum-stock-total").textContent = String(stockMaster.length);
+      document.getElementById("sum-stock-low").textContent = `${lowCount} Item`;
+
+      const navBadge = document.getElementById("badge-low-stock");
+      navBadge.textContent = `${lowCount} Menipis`;
+      navBadge.className = lowCount > 0
+        ? "px-2 py-0.5 rounded-full text-xs bg-rose-600 text-white font-black low-stock-pulse"
+        : "px-2 py-0.5 rounded-full text-xs bg-emerald-100 text-emerald-800 font-black";
+
+      const banner = document.getElementById("low-stock-banner");
+      const icon = document.getElementById("low-stock-banner-icon");
+      const title = document.getElementById("low-stock-banner-title");
+      const desc = document.getElementById("low-stock-banner-desc");
+      const pillsEl = document.getElementById("low-stock-pills");
+
+      if (lowCount > 0) {
+        banner.className = "rounded-2xl border-2 p-4 transition-all bg-rose-50 border-rose-300 text-rose-950 shadow-2xs";
+        icon.textContent = "🚨";
+        title.textContent = `PERINGATAN: Ada ${lowCount} Bahan Baku dengan Status STOK MENIPIS!`;
+        desc.innerHTML = `Bahan berikut memiliki <strong>Stock Sisa &le; Limit Min</strong> dan ditandai langsung pada tabel di bawah:`;
+        pillsEl.classList.remove("hidden");
+        pillsEl.innerHTML = lowItems.map(({ item, calc }) => `
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-rose-300 text-xs font-extrabold text-rose-800 shadow-2xs">
+            <span>⚠️ ${escapeHtml(item.name)}</span>
+            <span class="px-1.5 py-0.2 rounded bg-rose-100 text-rose-900">Sisa: ${calc.sisaNum}/${calc.limitMin} ${escapeHtml(item.unit)}</span>
+          </span>`).join("");
+      } else {
+        banner.className = "rounded-2xl border p-4 transition-all bg-emerald-50 border-emerald-200 text-emerald-950";
+        icon.textContent = "✓";
+        title.textContent = "Semua Stock Opname Masih Aman di Atas Batas Terendah";
+        desc.innerHTML = `Isi <strong>Stock Sisa</strong> pada tabel di bawah. Jika <strong>Stock Sisa &le; Limit Min</strong>, notifikasi <strong>STOK MENIPIS</strong> akan langsung muncul di baris tabel.`;
+        pillsEl.classList.add("hidden");
+        pillsEl.innerHTML = "";
+      }
+    }
+
+    function renderStockTab() {
+      updateLowStockBannerAndCounters();
+      const stockEditable = canEditDailyData();
+      const q = searchQuery.trim().toLowerCase();
+      const rows = [];
+
+      stockMaster.forEach((item, idx) => {
+        const calc = computeStockRow(item);
+        if (q && !item.name.toLowerCase().includes(q)) return;
+        if (filterChecked && !calc.isLowStock) return;
+
+        const rowClass = calc.isLowStock ? "bg-rose-50/90 hover:bg-rose-100/70" : "bg-white hover:bg-slate-50";
+        const sisaInputClass = calc.isLowStock ? "border-rose-500 bg-rose-100 text-rose-900" : "border-slate-300 bg-white text-slate-900";
+
+        rows.push(`
+          <tr id="stock-row-${item.id}" class="${rowClass} transition-colors">
+            <td class="py-2 px-2 border-r border-slate-200 text-center font-semibold text-slate-500 text-xs">${idx + 1}</td>
+            <td class="py-2 px-3 border-r border-slate-200">
+              <div class="font-bold text-slate-800 text-xs sm:text-sm capitalize">${escapeHtml(item.name)}</div>
+              <div class="text-[11px] text-slate-400 font-medium">${escapeHtml(item.unit)}</div>
+            </td>
+            <td class="py-2 px-1.5 border-r border-slate-200 text-center">
+              <input type="number" inputmode="numeric" value="${calc.hasAwal ? calc.awalNum : ''}" placeholder="${calc.isAutoAwal ? 'Otomatis' : '0'}"
+                oninput="onStockInput('${item.id}', 'awal', this.value)" ${kitchenAdminAuthenticated ? "" : "disabled"}
+                class="w-16 sm:w-20 px-2 py-2 rounded-lg border ${calc.isAutoAwal && !calc.hasManualAwal ? 'border-sky-300 bg-sky-50' : 'border-slate-300 bg-white'} text-center font-bold text-sm text-slate-900 focus:ring-2 focus:ring-amber-500 focus:outline-none" />
+            </td>
+            <td class="py-2 px-1.5 border-r border-slate-200 text-center">
+              <input type="number" inputmode="numeric" value="${calc.hasTambahan && calc.tambahanNum !== 0 ? calc.tambahanNum : (calc.entry.tambahan === 0 ? 0 : '')}" placeholder="-"
+                oninput="onStockInput('${item.id}', 'tambahan', this.value)" ${stockEditable ? "" : "disabled"}
+                class="w-16 sm:w-20 px-2 py-2 rounded-lg border border-slate-300 bg-sky-50/60 text-center font-bold text-sm text-sky-900 focus:ring-2 focus:ring-sky-500 focus:outline-none" />
+            </td>
+            <td class="py-2 px-1.5 border-r border-slate-200 text-center">
+              <input type="number" inputmode="numeric" id="stock-sisa-${item.id}" value="${calc.hasSisa ? calc.sisaNum : ''}" placeholder="0"
+                oninput="onStockInput('${item.id}', 'sisa', this.value)" ${stockEditable ? "" : "disabled"}
+                class="w-16 sm:w-20 px-2 py-2 rounded-lg border ${sisaInputClass} text-center font-black text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none" />
+            </td>
+            <td class="py-2 px-1.5 border-r border-slate-200 text-center bg-rose-50/40">
+              <input type="number" inputmode="numeric" min="0" value="${calc.limitMin}"
+                onchange="onLimitMinChange('${item.id}', this.value)" ${stockEditable ? "" : "disabled"}
+                class="w-14 sm:w-16 px-1.5 py-1.5 rounded-lg border border-rose-300 bg-white text-center font-extrabold text-xs text-rose-800 focus:ring-2 focus:ring-rose-500 focus:outline-none" />
+            </td>
+            <td id="stock-notif-${item.id}" class="py-2 px-2 text-center">${buildStockNotifBadge(calc, item.unit)}</td>
+          </tr>`);
+      });
+
+      const tbody = document.getElementById("stock-tbody");
+      const emptyEl = document.getElementById("stock-empty");
+      if (rows.length === 0) {
+        tbody.innerHTML = "";
+        emptyEl.classList.remove("hidden");
+      } else {
+        emptyEl.classList.add("hidden");
+        tbody.innerHTML = rows.join("");
+      }
+    }
+
+    window.onStockInput = function(stockId, field, value) {
+      if (field === "awal" && !kitchenAdminAuthenticated) {
+        showToast("Stock Awal otomatis dari sisa kemarin. Hanya Admin yang dapat mengubahnya.", true);
+        renderStockTab();
+        return;
+      }
+      if (!requireDailyEditPermission()) { renderStockTab(); return; }
+      const item = stockMaster.find((x) => x.id === stockId);
+      if (!item) return;
+
+      const wasLow = computeStockRow(item).isLowStock;
+      if (!dayData.stockEntries[stockId]) {
+        dayData.stockEntries[stockId] = { awal: "", tambahan: "", sisa: "" };
+      }
+      dayData.stockEntries[stockId][field] = value;
+      saveDayData();
+
+      const calc = computeStockRow(item);
+      const notifEl = document.getElementById(`stock-notif-${stockId}`);
+      const rowEl = document.getElementById(`stock-row-${stockId}`);
+      const sisaInputEl = document.getElementById(`stock-sisa-${stockId}`);
+
+      if (notifEl) notifEl.innerHTML = buildStockNotifBadge(calc, item.unit);
+      if (rowEl) {
+        rowEl.className = calc.isLowStock ? "bg-rose-50/90 hover:bg-rose-100/70 transition-colors" : "bg-white hover:bg-slate-50 transition-colors";
+      }
+      if (sisaInputEl) {
+        sisaInputEl.className = calc.isLowStock
+          ? "w-16 sm:w-20 px-2 py-2 rounded-lg border border-rose-500 bg-rose-100 text-rose-900 text-center font-black text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none"
+          : "w-16 sm:w-20 px-2 py-2 rounded-lg border border-slate-300 bg-white text-slate-900 text-center font-black text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none";
+      }
+      if (field === "sisa" && calc.isLowStock && !wasLow) {
+        showToast(`⚠️ STOK MENIPIS: ${item.name} sisa ${calc.sisaNum} (batas ${calc.limitMin} ${item.unit}).`, false, true);
+      }
+      updateLowStockBannerAndCounters();
+    };
+
+    window.onLimitMinChange = function(stockId, value) {
+      if (!requireDailyEditPermission()) { renderStockTab(); return; }
+      const item = stockMaster.find((x) => x.id === stockId);
+      if (!item) return;
+      item.limitMin = Math.max(0, Number(value) || 0);
+      saveMasters();
+      renderStockTab();
+      showToast(`Limit Min "${item.name}" diubah menjadi ${item.limitMin} ${item.unit}.`);
+    };
+
+    /**
+     * =========================================================================
+     * VIEW 2: LIST ORDER SUPPLIER
+     * =========================================================================
+     */
+    function inferSupplierForStockName(name) {
+      const lower = String(name || "").toLowerCase();
+      if (lower.includes("ayam") || lower.includes("daging")) return suppliersList[0] || "Supplier Ayam & Daging";
+      if (lower.includes("sosis") || lower.includes("kentang") || lower.includes("nugget") || lower.includes("seafood") || lower.includes("enoki")) return suppliersList[1] || "Supplier Frozen & Snack";
+      if (lower.includes("mie") || lower.includes("kwetiau") || lower.includes("bihun") || lower.includes("spaghetti") || lower.includes("sambal") || lower.includes("telur") || lower.includes("kuah") || lower.includes("saus")) return suppliersList[2] || "Supplier Sayur & Bahan Kering";
+      return suppliersList[3] || "Supplier Umum";
+    }
+
+    function getSelectedOrderUnit() {
+      const unitSelect = document.getElementById("order-input-unit");
+      const customInput = document.getElementById("order-input-custom-unit");
+      if (!unitSelect) return "pcs";
+      if (unitSelect.value === "__custom__") return (customInput?.value || "").trim() || "pcs";
+      return unitSelect.value || "pcs";
+    }
+
+    function buildUnitSelectHTML(orderId, currentUnit, disabled = false) {
+      const normalized = String(currentUnit || "pcs").trim();
+      const hasPreset = ORDER_UNIT_OPTIONS.includes(normalized);
+      const optionsHtml = ORDER_UNIT_OPTIONS.map(u => `<option value="${escapeHtml(u)}" ${hasPreset && normalized === u ? "selected" : ""}>${escapeHtml(u)}</option>`).join("");
+      const customOption = !hasPreset ? `<option value="${escapeHtml(normalized)}" selected>${escapeHtml(normalized)}</option>` : "";
+      return `
+        <select aria-label="Ubah satuan" ${disabled ? "disabled" : ""} onchange="onOrderChange('${orderId}', 'unit', this.value)"
+          class="px-1.5 py-1 rounded-lg border border-slate-300 bg-white text-[11px] font-bold text-slate-700 focus:ring-2 focus:ring-amber-500 focus:outline-none">
+          ${customOption}${optionsHtml}<option value="__custom_row__">+ Lainnya</option>
+        </select>`;
+    }
+
+    window.promptRenameSupplier = function(encodedOldName) {
+      if (!requireDailyEditPermission()) return;
+      const oldName = decodeURIComponent(encodedOldName);
+      const modalEl = document.getElementById("add-modal");
+      delete modalEl.dataset.editingOrderUnitId;
+      modalEl.dataset.editingSupplier = oldName;
+
+      document.getElementById("add-modal-title").textContent = "Edit Nama Supplier";
+      document.getElementById("add-modal-subtitle").textContent = `Mengubah "${oldName}" akan memperbarui semua item order di supplier ini.`;
+      document.getElementById("add-input-label").textContent = "Nama Supplier Baru";
+      document.getElementById("add-input-name").value = oldName;
+      document.getElementById("add-stock-fields").classList.add("hidden");
+      modalEl.classList.remove("hidden");
+      setTimeout(() => { const inp = document.getElementById("add-input-name"); inp.focus(); inp.select(); }, 50);
+    };
+
+    function getFilteredOrderGroups() {
+      const map = {};
+      suppliersList.forEach(sup => { map[sup] = []; });
+      const q = searchQuery.trim().toLowerCase();
+      dayOrders.forEach(ord => {
+        const sup = ord.supplier || "Supplier Umum";
+        if (!map[sup]) map[sup] = [];
+        if (filterChecked && ord.done) return;
+        if (q && !ord.name.toLowerCase().includes(q) && !sup.toLowerCase().includes(q)) return;
+        map[sup].push(ord);
+      });
+      return map;
+    }
+
+    window.selectSupplierFilter = function(encodedSup) {
+      selectedSupplier = encodedSup === "ALL" ? "ALL" : decodeURIComponent(encodedSup);
+      renderOrderTab();
+    };
+
+    window.onOrderChange = function(orderId, field, value) {
+      if (!requireDailyEditPermission()) { renderOrderTab(); return; }
+      const item = dayOrders.find(o => o.id === orderId);
+      if (!item) return;
+      if (field === "qty") item.qty = Math.max(1, Number(value) || 1);
+      else if (field === "unit") {
+        if (value === "__custom_row__") {
+          const modalEl = document.getElementById("add-modal");
+          delete modalEl.dataset.editingSupplier;
+          modalEl.dataset.editingOrderUnitId = orderId;
+          document.getElementById("add-modal-title").textContent = "Satuan Custom Barang Order";
+          document.getElementById("add-modal-subtitle").textContent = `Masukkan satuan untuk "${item.name}".`;
+          document.getElementById("add-input-label").textContent = "Nama Satuan";
+          document.getElementById("add-input-name").value = item.unit || "";
+          document.getElementById("add-stock-fields").classList.add("hidden");
+          modalEl.classList.remove("hidden");
+          setTimeout(() => document.getElementById("add-input-name").focus(), 50);
+          return;
+        }
+        item.unit = value || "pcs";
+      } else if (field === "note") item.note = value;
+      else if (field === "done") item.done = Boolean(value);
+      saveOrders();
+      renderOrderTab();
+    };
+
+    window.deleteOrderItem = function(orderId) {
+      if (!requireDailyEditPermission()) return;
+      dayOrders = dayOrders.filter(o => o.id !== orderId);
+      saveOrders();
+      renderOrderTab();
+      showToast("Item order dihapus.");
+    };
+
+    function renderOrderTab() {
+      updateOrderBadge();
+      const orderEditable = canEditDailyData();
+      ["order-input-supplier", "order-input-name", "order-input-qty", "order-input-unit", "order-input-custom-unit", "btn-submit-order-item", "btn-add-item"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.disabled = !orderEditable;
+      });
+
+      const selectEl = document.getElementById("order-input-supplier");
+      const prevSelectVal = selectEl.value;
+      selectEl.innerHTML = suppliersList.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
+      if (prevSelectVal && suppliersList.includes(prevSelectVal)) selectEl.value = prevSelectVal;
+      else if (selectedSupplier !== "ALL" && suppliersList.includes(selectedSupplier)) selectEl.value = selectedSupplier;
+
+      const pillsEl = document.getElementById("supplier-filter-pills");
+      let pillsHtml = `<button type="button" onclick="selectSupplierFilter('ALL')" class="px-3 py-1.5 rounded-xl text-xs font-extrabold transition ${selectedSupplier === 'ALL' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">Semua Supplier (${dayOrders.length})</button>`;
+      suppliersList.forEach(sup => {
+        const cnt = dayOrders.filter(o => (o.supplier || "Supplier Umum") === sup).length;
+        const isActive = selectedSupplier === sup;
+        const encSup = encodeURIComponent(sup);
+        pillsHtml += `
+          <div class="inline-flex items-center rounded-xl overflow-hidden border ${isActive ? 'border-amber-600 bg-amber-600 text-white shadow-2xs' : 'border-amber-200 bg-amber-50 text-amber-900'}">
+            <button type="button" onclick="selectSupplierFilter('${encSup}')" class="px-3 py-1.5 text-xs font-bold transition ${isActive ? 'hover:bg-amber-700' : 'hover:bg-amber-100'}">${escapeHtml(sup)} (${cnt})</button>
+            <button type="button" onclick="promptRenameSupplier('${encSup}')" title="Edit nama supplier" class="px-2 py-1.5 text-[11px] font-extrabold border-l ${isActive ? 'border-amber-500 hover:bg-amber-700 text-amber-100' : 'border-amber-200 hover:bg-amber-100 text-amber-800'}">✎</button>
+          </div>`;
+      });
+      pillsEl.innerHTML = pillsHtml;
+
+      const grouped = getFilteredOrderGroups();
+      const targetSuppliers = selectedSupplier === "ALL" ? Object.keys(grouped) : [selectedSupplier];
+      let shownItems = 0, doneItems = 0, activeSuppliers = 0;
+
+      const cardsHtml = targetSuppliers.map(sup => {
+        const list = grouped[sup] || [];
+        if (list.length > 0) activeSuppliers++;
+        shownItems += list.length;
+        doneItems += list.filter(o => o.done).length;
+
+        const rowsHtml = list.length === 0
+          ? `<tr><td colspan="6" class="py-5 px-4 text-center text-xs text-slate-400 italic">Belum ada barang order untuk ${escapeHtml(sup)}.</td></tr>`
+          : list.map((ord, idx) => `
+              <tr class="${ord.done ? 'bg-emerald-50/50' : 'bg-white hover:bg-slate-50'} transition-colors">
+                <td class="py-2 px-2 border-r border-slate-200 text-center text-xs font-bold text-slate-500">${idx + 1}</td>
+                <td class="py-2 px-2 border-r border-slate-200 text-center">
+                  <input type="checkbox" ${ord.done ? 'checked' : ''} ${orderEditable ? "" : "disabled"} onchange="onOrderChange('${ord.id}', 'done', this.checked)" class="w-4 h-4 rounded text-emerald-600 cursor-pointer" />
+                </td>
+                <td class="py-2 px-3 border-r border-slate-200 font-bold text-xs sm:text-sm ${ord.done ? 'line-through text-slate-400' : 'text-slate-800'}">${escapeHtml(ord.name)}</td>
+                <td class="py-2 px-2 border-r border-slate-200 text-center">
+                  <div class="inline-flex items-center justify-center gap-1">
+                    <input type="number" min="1" value="${ord.qty}" onchange="onOrderChange('${ord.id}', 'qty', this.value)" ${orderEditable ? "" : "disabled"} class="w-14 px-1.5 py-1 rounded-lg border border-slate-300 text-center text-xs sm:text-sm font-extrabold text-slate-900" />
+                    ${buildUnitSelectHTML(ord.id, ord.unit, !orderEditable)}
+                  </div>
+                </td>
+                <td class="py-2 px-2 border-r border-slate-200">
+                  <input type="text" value="${escapeHtml(ord.note || '')}" placeholder="Catatan..." onchange="onOrderChange('${ord.id}', 'note', this.value)" ${orderEditable ? "" : "disabled"} class="w-full px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-700 focus:bg-white focus:border-amber-500 focus:outline-none" />
+                </td>
+                <td class="py-2 px-2 text-center no-print">
+                  <button type="button" onclick="deleteOrderItem('${ord.id}')" ${orderEditable ? "" : "disabled"} class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-bold transition">✕</button>
+                </td>
+              </tr>`).join("");
+
+        return `
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-300 overflow-hidden">
+            <div class="bg-slate-800 text-white px-4 py-2.5 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 font-extrabold text-xs sm:text-sm tracking-wide uppercase">
+                <span>🚚 ${escapeHtml(sup)}</span>
+                <button type="button" onclick="promptRenameSupplier('${encodeURIComponent(sup)}')" class="no-print px-2 py-0.5 rounded-md bg-slate-700 hover:bg-amber-500 hover:text-slate-950 text-[11px] font-bold transition">✎ Edit Nama</button>
+              </div>
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-black bg-amber-400 text-slate-950">${list.length} Item</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-100 text-slate-700 text-[11px] uppercase border-b border-slate-200">
+                    <th class="py-2 px-2 border-r border-slate-200 text-center w-10">No</th>
+                    <th class="py-2 px-2 border-r border-slate-200 text-center w-12">OK</th>
+                    <th class="py-2 px-3 border-r border-slate-200">Nama Barang</th>
+                    <th class="py-2 px-2 border-r border-slate-200 text-center w-36">Jumlah &amp; Satuan</th>
+                    <th class="py-2 px-2 border-r border-slate-200">Catatan</th>
+                    <th class="py-2 px-2 text-center w-14 no-print">Hapus</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200">${rowsHtml}</tbody>
+              </table>
+            </div>
+          </div>`;
+      });
+
+      document.getElementById("order-groups-container").innerHTML = cardsHtml.join("");
+      document.getElementById("sum-order-suppliers").textContent = String(activeSuppliers);
+      document.getElementById("sum-order-items").textContent = String(shownItems);
+      document.getElementById("sum-order-done").textContent = String(doneItems);
+    }
+
+    /**
+     * =========================================================================
+     * COMPACT 820PX TABLE IMAGE EXPORT
+     * =========================================================================
+     */
+    function buildStockTableHTML(onlyFilled) {
+      let shown = 0, lowCount = 0, rowsHtml = "";
+      stockMaster.forEach((item) => {
+        const calc = computeStockRow(item);
+        const hasAnyInput = calc.hasAwal || calc.hasTambahan || calc.hasSisa;
+        if (onlyFilled && !hasAnyInput) return;
+        shown++;
+        if (calc.isLowStock) lowCount++;
+        const badge = calc.isLowStock
+          ? `<span style="background-color: #dc2626; color: #ffffff; padding: 2px 8px; border-radius: 4px; font-weight: 900; font-size: 10px;">⚠️ STOK MENIPIS</span>`
+          : (calc.hasSisa ? `<span style="background-color: #d1fae5; color: #065f46; padding: 2px 8px; border-radius: 4px; font-weight: 800; font-size: 10px;">✓ Aman</span>` : '-');
+        rowsHtml += `
+          <tr style="border-bottom: 1px solid #e2e8f0; font-size: 12px; ${calc.isLowStock ? 'background-color: #fff1f2;' : ''}">
+            <td style="padding: 6px; text-align: center; color: #64748b;">${shown}</td>
+            <td style="padding: 6px 10px; font-weight: 700; color: #0f172a; text-transform: capitalize;">${escapeHtml(item.name)} <span style="font-weight: 500; font-size: 10px; color: #64748b;">(${escapeHtml(item.unit)})</span></td>
+            <td style="padding: 6px; text-align: center;">${calc.hasAwal ? calc.awalNum : '-'}</td>
+            <td style="padding: 6px; text-align: center; color: #0284c7;">${calc.hasTambahan ? '+' + calc.tambahanNum : '-'}</td>
+            <td style="padding: 6px; text-align: center; font-weight: 900; ${calc.isLowStock ? 'color: #dc2626;' : ''}">${calc.hasSisa ? calc.sisaNum : '-'}</td>
+            <td style="padding: 6px; text-align: center; color: #9f1239; font-weight: 700;">${calc.limitMin}</td>
+            <td style="padding: 6px; text-align: center;">${badge}</td>
+          </tr>`;
+      });
+      if (shown === 0) {
+        rowsHtml = `<tr><td colspan="7" style="padding: 18px; text-align: center; color: #94a3b8; font-style: italic;">Belum ada data stock opname terisi.</td></tr>`;
+      }
+      const tableHtml = `
+        <table style="width: 100%; border-collapse: collapse; text-align: left;">
+          <thead>
+            <tr style="background-color: #1e293b; color: #ffffff; font-size: 11px; text-transform: uppercase;">
+              <th style="padding: 6px; text-align: center;">No</th>
+              <th style="padding: 6px 10px;">Nama Stock</th>
+              <th style="padding: 6px; text-align: center;">Awal</th>
+              <th style="padding: 6px; text-align: center;">+Plus</th>
+              <th style="padding: 6px; text-align: center;">Sisa</th>
+              <th style="padding: 6px; text-align: center;">Limit</th>
+              <th style="padding: 6px; text-align: center;">Notifikasi</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>`;
+      return { tableHtml, shown, lowCount };
+    }
+
+    function buildOrderBlocksHTML(onlyFilled) {
+      const grouped = getFilteredOrderGroups();
+      const targetSups = selectedSupplier === "ALL" ? Object.keys(grouped) : [selectedSupplier];
+      let totalOrdersShown = 0, blocksHtml = "";
+      targetSups.forEach((sup) => {
+        const list = (grouped[sup] || []).filter(o => !onlyFilled || !o.done);
+        if (onlyFilled && list.length === 0) return;
+        totalOrdersShown += list.length;
+        const bodyRows = list.length === 0
+          ? `<tr><td colspan="5" style="padding: 10px; text-align: center; color: #94a3b8; font-size: 12px; font-style: italic;">Tidak ada item order.</td></tr>`
+          : list.map((ord, idx) => `
+              <tr style="border-bottom: 1px solid #e2e8f0; font-size: 12px;">
+                <td style="padding: 6px 8px; text-align: center; color: #64748b;">${idx + 1}</td>
+                <td style="padding: 6px 8px; text-align: center; font-weight: 800;">${ord.done ? '✅' : '⬜'}</td>
+                <td style="padding: 6px 10px; font-weight: 700; color: #0f172a;">${escapeHtml(ord.name)}</td>
+                <td style="padding: 6px 10px; text-align: center; font-weight: 800; color: #0284c7;">${ord.qty} ${escapeHtml(ord.unit || '')}</td>
+                <td style="padding: 6px 10px; color: #475569;">${escapeHtml(ord.note || '-')}</td>
+              </tr>`).join("");
+        blocksHtml += `
+          <div style="margin-bottom: 12px; border: 1px solid #cbd5e1; border-radius: 10px; overflow: hidden;">
+            <div style="background-color: #1e293b; color: #ffffff; padding: 6px 12px; font-size: 12px; font-weight: 800; display: flex; justify-content: space-between;">
+              <span>🚚 ${escapeHtml(sup).toUpperCase()}</span>
+              <span style="color: #fbbf24;">${list.length} Item</span>
+            </div>
+            <table style="width: 100%; border-collapse: collapse; text-align: left;">
+              <thead>
+                <tr style="background-color: #f1f5f9; color: #334155; font-size: 11px; text-transform: uppercase;">
+                  <th style="padding: 5px 8px; text-align: center; width: 40px;">No</th>
+                  <th style="padding: 5px 8px; text-align: center; width: 45px;">OK</th>
+                  <th style="padding: 5px 10px;">Nama Barang</th>
+                  <th style="padding: 5px 10px; text-align: center; width: 115px;">Jumlah</th>
+                  <th style="padding: 5px 10px;">Catatan</th>
+                </tr>
+              </thead>
+              <tbody>${bodyRows}</tbody>
+            </table>
+          </div>`;
+      });
+      if (!blocksHtml) {
+        blocksHtml = `<div style="padding: 16px; text-align: center; color: #94a3b8; font-style: italic; font-size: 12px;">Belum ada barang order untuk di-export.</div>`;
+      }
+      return { blocksHtml, totalOrdersShown };
+    }
+
+    function buildExportRenderArea(combined, onlyFilled) {
+      document.getElementById("exp-date-label").textContent = formatDateIndo(currentDate);
+      if (combined) {
+        document.getElementById("exp-title").textContent = "LAPORAN GABUNGAN STOK & ORDER KITCHEN";
+        const stk = buildStockTableHTML(onlyFilled);
+        const ord = buildOrderBlocksHTML(onlyFilled);
+        document.getElementById("exp-content").innerHTML = `
+          <div style="margin-bottom: 18px;">
+            <div style="background:#0f172a;color:#fff;padding:7px 12px;border-radius:8px 8px 0 0;font-size:12px;font-weight:900;">A. STOCK OPNAME KITCHEN (${stk.shown} Item)</div>
+            ${stk.tableHtml}
+          </div>
+          <div>
+            <div style="background:#0f172a;color:#fff;padding:7px 12px;border-radius:8px;margin-bottom:8px;font-size:12px;font-weight:900;">B. LIST ORDER SUPPLIER (${ord.totalOrdersShown} Item)</div>
+            ${ord.blocksHtml}
+          </div>`;
+        document.getElementById("exp-footer").innerHTML = `
+          <div style="font-weight: 800; font-size: 12px; color: #fbbf24;">REKAP STOK &amp; ORDER &bull; SCOOTER COFFEE</div>
+          <div style="display: flex; gap: 14px; font-size: 12px; font-weight: 800;">
+            <span>Stok Menipis: <span style="color: ${stk.lowCount > 0 ? '#f87171' : '#34d399'};">${stk.lowCount}</span></span>
+            <span>Order: <span style="color: #38bdf8;">${ord.totalOrdersShown} Item</span></span>
+          </div>`;
+      } else if (activeTab === "stock") {
+        document.getElementById("exp-title").textContent = "STOCK OPNAME KITCHEN";
+        const stk = buildStockTableHTML(onlyFilled);
+        document.getElementById("exp-content").innerHTML = stk.tableHtml;
+        document.getElementById("exp-footer").innerHTML = `
+          <div style="font-weight: 800; font-size: 13px; color: #fbbf24;">RINGKASAN STOCK (${stk.shown} Item)</div>
+          <span style="background-color: ${stk.lowCount > 0 ? '#dc2626' : '#059669'}; padding: 3px 10px; border-radius: 6px; font-weight: 900; font-size: 12px;">
+            ${stk.lowCount > 0 ? '⚠️ ' + stk.lowCount + ' Stok Menipis' : '✓ Semua Aman'}
+          </span>`;
+      } else {
+        document.getElementById("exp-title").textContent = "LIST ORDER SUPPLIER KITCHEN";
+        const ord = buildOrderBlocksHTML(onlyFilled);
+        document.getElementById("exp-content").innerHTML = ord.blocksHtml;
+        document.getElementById("exp-footer").innerHTML = `
+          <div style="font-weight: 800; font-size: 13px; color: #fbbf24;">LIST ORDER SUPPLIER</div>
+          <div style="font-size: 12px; font-weight: 800;">Total Ditampilkan: <span style="color: #38bdf8;">${ord.totalOrdersShown} Item</span></div>`;
+      }
+    }
+
+    function openImagePreviewTab(dataUrl, fileName, headingText) {
+      const previewTab = window.open("", "_blank");
+      if (!previewTab) { showToast("Izinkan pop-up browser untuk membuka pratinjau gambar.", true); return; }
+      previewTab.document.write(`<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>${escapeHtml(fileName)}</title><style>body{margin:0;padding:24px 14px;background:#0f172a;color:#f8fafc;font-family:Inter,sans-serif;display:flex;flex-direction:column;align-items:center}.box{max-width:860px;width:100%;background:#1e293b;border:1px solid #334155;border-radius:16px;padding:20px;box-sizing:border-box;text-align:center}h1{margin:0 0 4px 0;font-size:18px;color:#fbbf24}p{margin:0 0 14px 0;font-size:13px;color:#cbd5e1}img{max-width:100%;height:auto;border-radius:12px;background:#fff}.hint{margin-top:14px;padding:10px 14px;border-radius:10px;background:#0284c7;color:#fff;font-size:12px;font-weight:600}</style></head><body><div class="box"><h1>SCOOTER COFFEE — ${escapeHtml(headingText)}</h1><p>Tanggal: ${escapeHtml(formatDateIndo(currentDate))}</p><img src="${dataUrl}" alt="Tabel Stok Kitchen" /><div class="hint">Tahan atau klik kanan gambar untuk menyalin atau membagikan ke WhatsApp.</div></div></body></html>`);
+      previewTab.document.close();
+    }
+
+    async function runImageExport({ combined = false, openTab = false, download = true, asPdf = false }) {
+      if (typeof html2canvas !== "function") { showToast("Library html2canvas belum siap.", true); return; }
+      const onlyFilled = document.getElementById("export-only-filled").checked;
+      buildExportRenderArea(combined, onlyFilled);
+      showToast("⏳ Menyiapkan gambar tabel...", false, true);
+      try {
+        const container = document.getElementById("export-render-area");
+        const canvas = await html2canvas(container, { scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false });
+        const dataUrl = canvas.toDataURL("image/png");
+        const slug = combined ? "Stok_dan_Order" : (activeTab === "stock" ? "Stock_Opname" : "Order_Supplier");
+        const fileName = `Scooter_Stok_Kitchen_${slug}_${currentDate}.${asPdf ? "pdf" : "png"}`;
+
+        if (download && asPdf) {
+          if (!window.jspdf || typeof window.jspdf.jsPDF !== "function") { showToast("Library PDF belum siap.", true); return; }
+          const pdfWidth = canvas.width * 0.75, pdfHeight = canvas.height * 0.75;
+          const pdf = new window.jspdf.jsPDF({ orientation: pdfWidth > pdfHeight ? "landscape" : "portrait", unit: "pt", format: [pdfWidth, pdfHeight], compress: true });
+          pdf.addImage(dataUrl, "PNG", 0, 0, pdfWidth, pdfHeight, undefined, "FAST");
+          pdf.save(fileName);
+        } else if (download) {
+          const a = document.createElement("a");
+          a.href = dataUrl;
+          a.download = fileName;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+        }
+        if (openTab) {
+          openImagePreviewTab(dataUrl, fileName, combined ? "GABUNGAN STOK & ORDER KITCHEN" : (activeTab === "stock" ? "STOCK OPNAME KITCHEN" : "LIST ORDER SUPPLIER"));
+        }
+        showToast(asPdf ? "✅ PDF gambar tabel siap!" : "✅ Gambar tabel siap!");
+      } catch (err) {
+        console.error(err);
+        showToast("Gagal mengekspor gambar tabel.", true);
+      }
+    }
+
+    /**
+     * =========================================================================
+     * EVENTS & HELPERS
+     * =========================================================================
+     */
+    function bindEvents() {
+      document.getElementById("btn-open-admin").addEventListener("click", openKitchenAdmin);
+      document.getElementById("admin-close").addEventListener("click", closeKitchenAdmin);
+      document.getElementById("admin-login-submit").addEventListener("click", authenticateKitchenAdmin);
+      document.getElementById("admin-password-input").addEventListener("keydown", (e) => { if (e.key === "Enter") authenticateKitchenAdmin(); });
+      document.getElementById("admin-target-date").addEventListener("change", updateAdminTargetDateStatus);
+      document.getElementById("admin-unlock-date-btn").addEventListener("click", () => adminSetServerDateLock("open"));
+      document.getElementById("admin-lock-date-btn").addEventListener("click", () => adminSetServerDateLock("locked"));
+      document.getElementById("admin-stock-date-open").addEventListener("click", adminOpenStockDate);
+      document.getElementById("admin-reset-shift").addEventListener("click", resetTodayActiveSection);
+      document.getElementById("admin-reset-all").addEventListener("click", async () => { await resetAllNumbersForSelectedDay(); closeKitchenAdmin(); });
+      document.getElementById("admin-delete-month").addEventListener("click", async () => { await deleteSelectedMonthData(); closeKitchenAdmin(); });
+      document.getElementById("admin-month-report").addEventListener("click", openMonthlyReport);
+      document.getElementById("admin-logout").addEventListener("click", logoutKitchenAdmin);
+      document.getElementById("btn-user-lock-today").addEventListener("click", userLockCurrentDate);
+
+      document.getElementById("monthly-report-close").addEventListener("click", () => document.getElementById("monthly-report-modal").classList.add("hidden"));
+      document.getElementById("monthly-report-load").addEventListener("click", loadMonthlyReport);
+      document.getElementById("monthly-report-excel").addEventListener("click", exportMonthlyExcel);
+      document.getElementById("monthly-report-image").addEventListener("click", exportMonthlyImage);
+
+      document.getElementById("tab-stock").addEventListener("click", () => switchTab("stock"));
+      document.getElementById("tab-order").addEventListener("click", () => switchTab("order"));
+
+      document.getElementById("shared-date").addEventListener("change", async (e) => {
+        if (!e.target.value) return;
+        loadDayData(e.target.value);
+        renderActiveTabView();
+        if (sbClient) await pullDayFromCloud(e.target.value);
+        await loadPreviousDayStockEntries(e.target.value);
+        renderActiveTabView();
+        showToast(`Data tanggal ${formatDateIndo(e.target.value)} dimuat.`);
+      });
+
+      window.addEventListener("online", () => {
+        if (sbClient) {
+          syncMastersToCloud();
+          syncDayToCloud(currentDate);
+        }
+      });
+
+      const searchInput = document.getElementById("search-input");
+      const clearBtn = document.getElementById("clear-search");
+      searchInput.addEventListener("input", (e) => {
+        searchQuery = e.target.value;
+        clearBtn.classList.toggle("hidden", searchQuery.length === 0);
+        renderActiveTabView();
+      });
+      clearBtn.addEventListener("click", () => {
+        searchQuery = "";
+        searchInput.value = "";
+        clearBtn.classList.add("hidden");
+        renderActiveTabView();
+      });
+
+      document.getElementById("filter-checkbox").addEventListener("change", (e) => {
+        filterChecked = e.target.checked;
+        renderActiveTabView();
+      });
+
+      document.getElementById("btn-apply-bulk-limit").addEventListener("click", () => {
+        if (!requireDailyEditPermission()) return;
+        const newLimit = Math.max(0, Number(document.getElementById("bulk-limit-input").value) || 0);
+        openConfirmModal(
+          "Terapkan Batas Stok Terendah ke Semua Item?",
+          `Semua (${stockMaster.length}) item bahan baku akan memiliki Limit Min = ${newLimit}.`,
+          () => {
+            stockMaster.forEach(item => { item.limitMin = newLimit; });
+            saveMasters();
+            renderStockTab();
+            showToast(`Limit Min semua bahan diatur ke ${newLimit}.`);
+          }
+        );
+      });
+
+      document.getElementById("btn-add-item").addEventListener("click", () => {
+        if (!requireDailyEditPermission()) return;
+        const isOrder = activeTab === "order";
+        const modalEl = document.getElementById("add-modal");
+        delete modalEl.dataset.editingSupplier;
+        delete modalEl.dataset.editingOrderUnitId;
+
+        if (isOrder) {
+          document.getElementById("add-modal-title").textContent = "Tambah Supplier Baru";
+          document.getElementById("add-modal-subtitle").textContent = "Supplier baru akan tersedia untuk pengelompokan barang order.";
+          document.getElementById("add-input-label").textContent = "Nama Supplier";
+          document.getElementById("add-input-name").value = "";
+          document.getElementById("add-stock-fields").classList.add("hidden");
+        } else {
+          document.getElementById("add-modal-title").textContent = "Tambah Bahan Baku Stock Opname";
+          document.getElementById("add-modal-subtitle").textContent = "Atur satuan dan batas stok terendah (Limit Min).";
+          document.getElementById("add-input-label").textContent = "Nama Bahan Baku";
+          document.getElementById("add-input-name").value = "";
+          document.getElementById("add-stock-fields").classList.remove("hidden");
+          document.getElementById("add-input-limit").value = 6;
+        }
+        modalEl.classList.remove("hidden");
+        setTimeout(() => document.getElementById("add-input-name").focus(), 50);
+      });
+
+      document.getElementById("add-modal-cancel").addEventListener("click", () => {
+        const modalEl = document.getElementById("add-modal");
+        delete modalEl.dataset.editingSupplier;
+        delete modalEl.dataset.editingOrderUnitId;
+        modalEl.classList.add("hidden");
+      });
+
+      document.getElementById("add-modal-save").addEventListener("click", () => {
+        if (!requireDailyEditPermission()) return;
+        const modalEl = document.getElementById("add-modal");
+        const editingSup = modalEl.dataset.editingSupplier;
+        const editingUnitOrderId = modalEl.dataset.editingOrderUnitId;
+        const name = document.getElementById("add-input-name").value.trim();
+        if (!name) { showToast("Input tidak boleh kosong.", true); return; }
+
+        if (editingSup) {
+          if (name.toLowerCase() !== editingSup.toLowerCase() && suppliersList.some(s => s.toLowerCase() === name.toLowerCase())) {
+            showToast("Nama supplier sudah ada.", true);
+            return;
+          }
+          suppliersList = suppliersList.map(s => (s === editingSup ? name : s));
+          dayOrders = dayOrders.map(o => ((o.supplier || "Supplier Umum") === editingSup ? { ...o, supplier: name } : o));
+          if (selectedSupplier === editingSup) selectedSupplier = name;
+          saveMasters();
+          saveOrders();
+          delete modalEl.dataset.editingSupplier;
+          modalEl.classList.add("hidden");
+          renderOrderTab();
+          showToast(`Supplier diubah menjadi "${name}".`);
+          return;
+        }
+
+        if (editingUnitOrderId) {
+          const targetOrd = dayOrders.find(o => o.id === editingUnitOrderId);
+          if (targetOrd) { targetOrd.unit = name; saveOrders(); }
+          delete modalEl.dataset.editingOrderUnitId;
+          modalEl.classList.add("hidden");
+          renderOrderTab();
+          showToast(`Satuan diperbarui menjadi "${name}".`);
+          return;
+        }
+
+        if (activeTab === "stock") {
+          const unit = document.getElementById("add-input-unit").value;
+          const limitMin = Math.max(0, Number(document.getElementById("add-input-limit").value) || 0);
+          stockMaster.push({ id: `stk-${Date.now()}`, name, unit, limitMin });
+          saveMasters();
+          modalEl.classList.add("hidden");
+          renderStockTab();
+          showToast(`Stock "${name}" ditambahkan.`);
+        } else {
+          if (suppliersList.some(s => s.toLowerCase() === name.toLowerCase())) {
+            showToast("Nama supplier sudah ada.", true);
+            return;
+          }
+          suppliersList.push(name);
+          selectedSupplier = name;
+          saveMasters();
+          modalEl.classList.add("hidden");
+          renderOrderTab();
+          showToast(`Supplier "${name}" ditambahkan.`);
+        }
+      });
+
+      const orderUnitSelect = document.getElementById("order-input-unit");
+      const orderCustomUnitInput = document.getElementById("order-input-custom-unit");
+      orderUnitSelect.addEventListener("change", () => {
+        const isCustom = orderUnitSelect.value === "__custom__";
+        orderCustomUnitInput.classList.toggle("hidden", !isCustom);
+        if (isCustom) orderCustomUnitInput.focus();
+      });
+
+      document.getElementById("btn-submit-order-item").addEventListener("click", () => {
+        if (!requireDailyEditPermission()) return;
+        const supplier = document.getElementById("order-input-supplier").value || suppliersList[0] || "Supplier Umum";
+        const name = document.getElementById("order-input-name").value.trim();
+        const qty = Math.max(1, Number(document.getElementById("order-input-qty").value) || 1);
+        const unit = getSelectedOrderUnit();
+        if (!name) { showToast("Nama barang order tidak boleh kosong.", true); return; }
+
+        dayOrders.push({ id: `ord-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, name, supplier, qty, unit, note: "", done: false });
+        saveOrders();
+        document.getElementById("order-input-name").value = "";
+        document.getElementById("order-input-qty").value = "1";
+        orderCustomUnitInput.value = "";
+        renderOrderTab();
+        showToast(`"${name}" (${qty} ${unit}) ditambahkan ke ${supplier}.`);
+      });
+
+      document.getElementById("btn-pull-low-stock").addEventListener("click", () => {
+        if (!requireDailyEditPermission()) return;
+        let addedCount = 0;
+        stockMaster.forEach((item) => {
+          const calc = computeStockRow(item);
+          if (calc.isLowStock) {
+            const alreadyExists = dayOrders.some(o => o.name.toLowerCase() === item.name.toLowerCase() && !o.done);
+            if (!alreadyExists) {
+              const sup = inferSupplierForStockName(item.name);
+              const qtySuggestion = Math.max(1, (calc.limitMin * 2) - calc.sisaNum);
+              dayOrders.push({
+                id: `ord-low-${item.id}-${Date.now()}`,
+                name: item.name,
+                supplier: sup,
+                qty: qtySuggestion,
+                unit: item.unit,
+                note: `Sisa ${calc.sisaNum}/${calc.limitMin} ${item.unit}`,
+                done: false
+              });
+              addedCount++;
+            }
+          }
+        });
+        saveOrders();
+        renderOrderTab();
+        showToast(addedCount > 0 ? `${addedCount} item STOK MENIPIS ditarik ke List Order.` : "Tidak ada item STOK MENIPIS baru untuk ditarik.");
+      });
+
+      document.getElementById("btn-copy-supplier-wa").addEventListener("click", () => {
+        const grouped = getFilteredOrderGroups();
+        const targetSups = selectedSupplier === "ALL" ? Object.keys(grouped) : [selectedSupplier];
+        let text = `*LIST ORDER SUPPLIER KITCHEN — SCOOTER COFFEE*\nTanggal: ${formatDateIndo(currentDate)}\n================================\n`;
+        let hasAny = false;
+        targetSups.forEach((sup) => {
+          const list = grouped[sup] || [];
+          if (list.length === 0) return;
+          hasAny = true;
+          text += `\n*${sup.toUpperCase()}*\n`;
+          list.forEach((o, i) => {
+            const mark = o.done ? "✅" : "⬜";
+            const notePart = o.note ? ` _(${o.note})_` : "";
+            text += `${i + 1}. ${mark} ${o.name} — *${o.qty}* ${o.unit || ""}${notePart}\n`;
+          });
+        });
+        if (!hasAny) text += "\n_(Belum ada barang order pada supplier terpilih)_";
+        copyToClipboard(text.trim(), "Daftar order per supplier disalin!");
+      });
+
+      document.getElementById("btn-export-image").addEventListener("click", () => runImageExport({ combined: false, openTab: false, download: true }));
+      document.getElementById("btn-export-pdf").addEventListener("click", () => runImageExport({ combined: false, openTab: false, download: true, asPdf: true }));
+      document.getElementById("btn-open-image").addEventListener("click", () => runImageExport({ combined: false, openTab: true, download: false }));
+      document.getElementById("btn-export-combined-image").addEventListener("click", () => runImageExport({ combined: true, openTab: true, download: true }));
+
+      document.getElementById("btn-wa-report").addEventListener("click", () => {
+        if (activeTab === "stock") {
+          const lines = [], lowLines = [];
+          stockMaster.forEach((item) => {
+            const calc = computeStockRow(item);
+            if (!calc.hasAwal && !calc.hasSisa && !calc.hasTambahan) return;
+            const flag = calc.isLowStock ? " ⚠️ *STOK MENIPIS*" : "";
+            lines.push(`• ${item.name}: Awal ${calc.awalNum} | +${calc.tambahanNum} | Sisa *${calc.sisaNum}* ${item.unit}${flag}`);
+            if (calc.isLowStock) lowLines.push(`- ${item.name}: sisa *${calc.sisaNum}* (limit ${calc.limitMin} ${item.unit})`);
+          });
+          let text = `*STOCK OPNAME KITCHEN — SCOOTER COFFEE*\nTanggal: ${formatDateIndo(currentDate)}\n--------------------------------\n`;
+          text += lines.length > 0 ? lines.join("\n") + "\n" : "_(Belum ada data stock opname)_\n";
+          if (lowLines.length > 0) text += `--------------------------------\n⚠️ *NOTIFIKASI STOK MENIPIS (${lowLines.length} ITEM):*\n${lowLines.join("\n")}`;
+          copyToClipboard(text, "Laporan Stock Opname disalin ke clipboard!");
+        } else {
+          document.getElementById("btn-copy-supplier-wa").click();
+        }
+      });
+
+      document.getElementById("btn-export-csv").addEventListener("click", () => {
+        const rows = [
+          ["LAPORAN STOK KITCHEN — SCOOTER COFFEE"],
+          [`Tanggal: ${formatDateIndo(currentDate)}`],
+          [],
+          ["STOCK OPNAME KITCHEN"],
+          ["No", "Nama Stock", "Satuan", "Stock Awal", "Tambahan", "Stock Sisa", "Limit Min", "Notifikasi"]
+        ];
+        stockMaster.forEach((item, i) => {
+          const calc = computeStockRow(item);
+          rows.push([
+            i + 1, csvEscape(item.name), csvEscape(item.unit),
+            calc.hasAwal ? calc.awalNum : "", calc.hasTambahan ? calc.tambahanNum : 0,
+            calc.hasSisa ? calc.sisaNum : "", calc.limitMin,
+            calc.isLowStock ? "STOK MENIPIS" : (calc.hasSisa ? "AMAN" : "")
+          ]);
+        });
+        rows.push([], ["LIST ORDER SUPPLIER"], ["No", "Supplier", "Nama Barang", "Jumlah", "Satuan", "Catatan", "Status OK"]);
+        dayOrders.forEach((ord, i) => {
+          rows.push([i + 1, csvEscape(ord.supplier || "Supplier Umum"), csvEscape(ord.name), ord.qty, csvEscape(ord.unit || ""), csvEscape(ord.note || ""), ord.done ? "OK" : "BELUM"]);
+        });
+        const csvContent = "\uFEFF" + rows.map(r => r.join(",")).join("\n");
+        const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `Scooter_Stok_Kitchen_${currentDate}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast(`File CSV tanggal ${currentDate} berhasil diunduh!`);
+      });
+
+      document.getElementById("btn-print").addEventListener("click", () => window.print());
+      document.getElementById("modal-cancel").addEventListener("click", () => { document.getElementById("confirm-modal").classList.add("hidden"); pendingConfirmFn = null; });
+      document.getElementById("modal-confirm").addEventListener("click", () => { document.getElementById("confirm-modal").classList.add("hidden"); if (typeof pendingConfirmFn === "function") pendingConfirmFn(); pendingConfirmFn = null; });
+    }
+
+    function openConfirmModal(title, desc, fn) {
+      document.getElementById("modal-title").textContent = title;
+      document.getElementById("modal-desc").textContent = desc;
+      pendingConfirmFn = fn;
+      document.getElementById("confirm-modal").classList.remove("hidden");
+    }
+
+    function copyToClipboard(text, successMsg) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.left = "-9999px";
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); showToast(successMsg); } catch (e) { showToast("Gagal menyalin laporan.", true); }
+      document.body.removeChild(ta);
+    }
+
+    function formatDateIndo(dateStr) {
+      if (!dateStr) return "";
+      const months = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+      const parts = dateStr.split("-");
+      if (parts.length !== 3) return dateStr;
+      return `${parseInt(parts[2], 10)} ${months[parseInt(parts[1], 10) - 1] || parts[1]} ${parts[0]}`;
+    }
+
+    function csvEscape(val) { return `"${String(val).replace(/"/g, '""')}"`; }
+    function escapeHtml(str) { return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+
+    let toastTimer = null;
+    function showToast(msg, isError = false, isWarning = false) {
+      const toast = document.getElementById("toast");
+      const icon = document.getElementById("toast-icon");
+      document.getElementById("toast-message").textContent = msg;
+      if (isError) { icon.textContent = "!"; icon.className = "text-rose-400 text-lg font-extrabold leading-none mt-0.5"; }
+      else if (isWarning) { icon.textContent = "⚠️"; icon.className = "text-amber-400 text-base font-extrabold leading-none mt-0.5"; }
+      else { icon.textContent = "✓"; icon.className = "text-emerald-400 text-lg font-extrabold leading-none mt-0.5"; }
+      toast.classList.remove("hidden");
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.add("hidden"), 3200);
+    }
+
+    window.addEventListener("DOMContentLoaded", init);
+  </script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js');
+      });
+    }
+  </script>
+</body>
+</html>
